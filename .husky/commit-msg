@@ -1,0 +1,4 @@
+#!/usr/bin/env sh
+. "$(dirname -- "$0")/scripts/check-commit.sh"
+
+exit 0

@@ -1,0 +1,5 @@
+#!/usr/bin/env sh
+. "$(dirname -- "$0")/scripts/check-branch.sh"
+. "$(dirname -- "$0")/scripts/code-quality.sh"
+
+exit 0

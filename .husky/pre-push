@@ -1,0 +1,63 @@
+#!/usr/bin/env sh
+
+REMOTE_NAME="$1"
+ZERO_SHA="0000000000000000000000000000000000000000"
+HAS_TS_CHANGES=""
+
+has_ts_changes_between() {
+  base_sha="$1"
+  local_sha="$2"
+
+  git diff --name-only --diff-filter=ACMR "$base_sha" "$local_sha" | grep -Eq '\.(ts|tsx)$'
+}
+
+if [ -t 0 ]; then
+  upstream_ref=$(git rev-parse --abbrev-ref --symbolic-full-name @{upstream} 2>/dev/null || true)
+
+  if [ -z "$upstream_ref" ]; then
+    echo "✅ Branch sem upstream configurada. Pulando typecheck."
+    exit 0
+  fi
+
+  if has_ts_changes_between "$upstream_ref" "HEAD"; then
+    HAS_TS_CHANGES="true"
+  fi
+else
+  while read -r local_ref local_sha remote_ref remote_sha; do
+    base_sha=""
+    changed_files=""
+
+    if [ "$local_sha" = "$ZERO_SHA" ]; then
+      continue
+    fi
+
+    if [ "$remote_sha" = "$ZERO_SHA" ]; then
+      remote_head=$(git symbolic-ref --quiet --short "refs/remotes/$REMOTE_NAME/HEAD" 2>/dev/null || true)
+
+      if [ -n "$remote_head" ]; then
+        base_sha=$(git merge-base "$local_sha" "$remote_head" 2>/dev/null || true)
+      fi
+
+      if [ -n "$base_sha" ]; then
+        changed_files=$(git diff --name-only --diff-filter=ACMR "$base_sha" "$local_sha")
+      else
+        changed_files=$(git diff-tree --no-commit-id --name-only --diff-filter=ACMR -r "$local_sha")
+      fi
+    else
+      changed_files=$(git diff --name-only --diff-filter=ACMR "$remote_sha" "$local_sha")
+    fi
+
+    if printf '%s\n' "$changed_files" | grep -Eq '\.(ts|tsx)$'; then
+      HAS_TS_CHANGES="true"
+      break
+    fi
+  done
+fi
+
+if [ -z "$HAS_TS_CHANGES" ]; then
+  echo "✅ Nenhum arquivo TypeScript nos commits do push. Pulando typecheck."
+  exit 0
+fi
+
+echo "🧪 Rodando typecheck..."
+yarn typecheck

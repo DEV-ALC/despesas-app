@@ -1,0 +1,15 @@
+import type { CapacitorConfig } from '@capacitor/cli'
+
+const config: CapacitorConfig = {
+  appId: 'com.despesas.app',
+  appName: ' despesas',
+  webDir: 'dist',
+  server: {
+    errorPath: 'webview-desatualizado.html',
+  },
+  android: {
+    minWebViewVersion: 117,
+  },
+}
+
+export default config

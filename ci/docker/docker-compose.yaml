@@ -1,0 +1,36 @@
+name: despesas-app
+
+x-host-user: &host-user '${UID:-1000}:${GID:-1000}'
+
+services:
+  app:
+    build:
+      context: ../..
+      dockerfile: ./ci/docker/node.Dockerfile
+    image: despesas-app/node:26.13.0
+    user: *host-user
+    working_dir: /workspace
+    command: sh -c "yarn install --frozen-lockfile && yarn dev"
+    ports:
+      - '5173:5173'
+    volumes:
+      - ../..:/workspace
+      - app_node_modules:/workspace/node_modules
+
+  android-builder:
+    profiles: ['build']
+    build:
+      context: ../..
+      dockerfile: ./ci/docker/android.Dockerfile
+    image: despesas-app/android-builder:jdk21-sdk36
+    user: *host-user
+    volumes:
+      - ../..:/workspace
+      - app_node_modules:/workspace/node_modules
+      - gradle_cache:/cache/gradle
+      - android_sdk:/opt/android-sdk
+
+volumes:
+  app_node_modules:
+  gradle_cache:
+  android_sdk:
