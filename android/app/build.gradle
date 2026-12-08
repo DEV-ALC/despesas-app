@@ -44,3 +44,9 @@ dependencies {
 
 apply from: 'capacitor.build.gradle'
 
+if (file('google-services.json').exists()) {
+    apply plugin: 'com.google.gms.google-services'
+} else {
+    logger.warn('google-services.json ausente: o login nativo do Google exige o arquivo do Firebase Android.')
+}
+

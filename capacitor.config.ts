@@ -4,6 +4,11 @@ const config: CapacitorConfig = {
   appId: 'com.despesas.alc',
   appName: 'Despesas & Finanças',
   webDir: 'dist',
+  plugins: {
+    FirebaseAuthentication: {
+      providers: ['google.com'],
+    },
+  },
   server: {
     errorPath: 'webview-desatualizado.html',
   },

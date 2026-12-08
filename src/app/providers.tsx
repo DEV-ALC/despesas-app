@@ -9,6 +9,7 @@ import { useThemeMode } from '@/shared/components/providers/theme-mode-context'
 import { MuiThemeProvider } from '@/shared/components/providers/theme-provider'
 import { financialStorage } from '@/shared/services/financial-storage.service'
 import { firebaseAuth } from '@/shared/services/firebase'
+import { FirebaseAuthentication } from '@capacitor-firebase/authentication'
 import { Capacitor } from '@capacitor/core'
 import AccountBalanceWalletOutlinedIcon from '@mui/icons-material/AccountBalanceWalletOutlined'
 import DarkModeOutlinedIcon from '@mui/icons-material/DarkModeOutlined'
@@ -34,6 +35,7 @@ import {
   createUserWithEmailAndPassword,
   GoogleAuthProvider,
   onAuthStateChanged,
+  signInWithCredential,
   signInWithEmailAndPassword,
   signInWithPopup,
 } from 'firebase/auth'
@@ -69,8 +71,6 @@ function LoginScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
-  const canUseGoogleOnThisPlatform = !Capacitor.isNativePlatform()
-
   const handleAuthentication = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setError('')
@@ -101,16 +101,30 @@ function LoginScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
     provider.setCustomParameters({ prompt: 'select_account' })
 
     try {
-      await signInWithPopup(firebaseAuth, provider)
+      if (Capacitor.isNativePlatform()) {
+        const result = await FirebaseAuthentication.signInWithGoogle()
+        const idToken = result.credential?.idToken
+        if (!idToken) throw new Error('O login nativo não retornou um token de identificação.')
+
+        await signInWithCredential(firebaseAuth, GoogleAuthProvider.credential(idToken))
+      } else {
+        await signInWithPopup(firebaseAuth, provider)
+      }
       onAuthenticated()
     } catch (cause) {
       console.error('Erro ao entrar com Google', cause)
       const code = (cause as { code?: string }).code
-      if (code === 'auth/operation-not-allowed') {
+      if (code === 'SIGN_IN_CANCELED' || code === 'auth/popup-closed-by-user') {
+        setError('')
+      } else if (code === 'auth/operation-not-allowed') {
         setError('Ative o provedor Google em Authentication > Sign-in method no Firebase Console.')
       } else if (code === 'auth/unauthorized-domain') {
         setError(
           'Autorize este domínio em Authentication > Settings > Authorized domains no Firebase.',
+        )
+      } else if (Capacitor.isNativePlatform()) {
+        setError(
+          'Não foi possível entrar com Google. Confira o provedor Google e a configuração Android do Firebase (google-services.json e SHA-1).',
         )
       } else if (code !== 'auth/popup-closed-by-user') {
         setError('Não foi possível entrar com Google. Tente novamente ou use e-mail e senha.')
@@ -339,27 +353,23 @@ function LoginScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
               )}
             </Button>
 
-            {canUseGoogleOnThisPlatform && (
-              <>
-                <Divider sx={{ color: 'text.secondary', fontSize: 12 }}>ou continue com</Divider>
-                <Button
-                  type="button"
-                  variant="outlined"
-                  size="large"
-                  onClick={() => void handleGoogleSignIn()}
-                  disabled={loading}
-                  startIcon={<GoogleMark />}
-                  sx={{
-                    py: 1.1,
-                    borderRadius: 2.5,
-                    borderColor: 'rgba(29,64,90,0.2)',
-                    color: 'text.primary',
-                  }}
-                >
-                  Entrar com Google
-                </Button>
-              </>
-            )}
+            <Divider sx={{ color: 'text.secondary', fontSize: 12 }}>ou continue com</Divider>
+            <Button
+              type="button"
+              variant="outlined"
+              size="large"
+              onClick={() => void handleGoogleSignIn()}
+              disabled={loading}
+              startIcon={<GoogleMark />}
+              sx={{
+                py: 1.1,
+                borderRadius: 2.5,
+                borderColor: 'rgba(29,64,90,0.2)',
+                color: 'text.primary',
+              }}
+            >
+              Entrar com Google
+            </Button>
 
             <Box sx={{ textAlign: 'center', pt: 0.5 }}>
               <Typography component="span" variant="body2" color="text.secondary">

@@ -1,5 +1,12 @@
+import { FirebaseAuthentication } from '@capacitor-firebase/authentication'
+import { Capacitor } from '@capacitor/core'
 import { initializeApp } from 'firebase/app'
-import { getAuth } from 'firebase/auth'
+import {
+  getAuth,
+  indexedDBLocalPersistence,
+  initializeAuth,
+  signOut as firebaseSignOut,
+} from 'firebase/auth'
 import { initializeFirestore } from 'firebase/firestore'
 
 const firebaseConfig = {
@@ -19,7 +26,18 @@ if (missingConfig) {
 
 const firebaseApp = initializeApp(firebaseConfig)
 
-export const firebaseAuth = getAuth(firebaseApp)
+export const firebaseAuth = Capacitor.isNativePlatform()
+  ? initializeAuth(firebaseApp, { persistence: indexedDBLocalPersistence })
+  : getAuth(firebaseApp)
+
+export async function sairDaConta(): Promise<void> {
+  if (Capacitor.isNativePlatform()) {
+    await FirebaseAuthentication.signOut().catch(() => undefined)
+  }
+
+  await firebaseSignOut(firebaseAuth)
+}
+
 export const firestore = initializeFirestore(firebaseApp, {
   ignoreUndefinedProperties: true,
 })

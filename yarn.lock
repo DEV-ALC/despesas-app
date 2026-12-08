@@ -169,6 +169,11 @@
     hashery "^1.5.1"
     keyv "^5.6.0"
 
+"@capacitor-firebase/authentication@8.7.0":
+  version "8.7.0"
+  resolved "https://registry.yarnpkg.com/@capacitor-firebase/authentication/-/authentication-8.7.0.tgz#68426b99cd1136c4ce9f2dfa10fc448cc7c7f84d"
+  integrity sha512-LVX1VCBr+2FRKjV0scVNKDMyXIICd2JCOcPDvwzLli5eaVuBeEGV9ZczJmEJSt5LVqH0m33Rkhkyn2NSbaAwHg==
+
 "@capacitor/android@8.6.0":
   version "8.6.0"
   resolved "https://registry.yarnpkg.com/@capacitor/android/-/android-8.6.0.tgz#d8c9642c5929ee783f32156a02d13c9b2d166290"

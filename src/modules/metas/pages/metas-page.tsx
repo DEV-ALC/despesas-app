@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 
 import { financialStorage } from '@/shared/services/financial-storage.service'
-import { firebaseAuth } from '@/shared/services/firebase'
+import { firebaseAuth, sairDaConta } from '@/shared/services/firebase'
 import {
   converterValorMonetario,
   formatarValorMonetarioInput,
@@ -27,7 +27,6 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import { signOut } from 'firebase/auth'
 
 export const MetasPage: React.FC = () => {
   const [, setTick] = useState(0)
@@ -238,7 +237,7 @@ export const MetasPage: React.FC = () => {
         variant="contained"
         color="error"
         startIcon={<LogoutOutlinedIcon />}
-        onClick={() => void signOut(firebaseAuth)}
+        onClick={() => void sairDaConta()}
         sx={{ mt: 3 }}
       >
         Sair
