@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name"> despesas</string>
-    <string name="title_activity_main"> despesas</string>
+    <string name="app_name">Despesas &amp; Finanças</string>
+    <string name="title_activity_main">Despesas &amp; Finanças</string>
     <string name="package_name">com.despesas.alc</string>
     <string name="custom_url_scheme">com.despesas.alc</string>
 </resources>

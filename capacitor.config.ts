@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli'
 
 const config: CapacitorConfig = {
   appId: 'com.despesas.alc',
-  appName: ' despesas',
+  appName: 'Despesas & Finanças',
   webDir: 'dist',
   server: {
     errorPath: 'webview-desatualizado.html',
