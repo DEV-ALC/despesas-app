@@ -39,7 +39,7 @@ RUN mkdir -p ${ANDROID_HOME}/cmdline-tools \
     && sdkmanager "platform-tools" "platforms;${ANDROID_PLATFORM}" "build-tools;${ANDROID_BUILD_TOOLS}" > /dev/null
 
 # SDK, cache do Gradle e HOME graváveis pelo UID do host (o Gradle baixa componentes extras sob demanda).
-RUN mkdir -p /tmp/home /cache/gradle /workspace/node_modules /workspace/output \
+RUN mkdir -p /tmp/home/.yarn-cache /cache/gradle /workspace/node_modules /workspace/output \
     && chmod -R a+rwX ${ANDROID_HOME} /tmp/home /cache /workspace
 
 COPY ci/docker/android-build.sh /usr/local/bin/android-build.sh

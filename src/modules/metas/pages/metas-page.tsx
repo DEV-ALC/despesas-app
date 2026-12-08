@@ -1,14 +1,18 @@
 import React, { useState } from 'react'
 
 import { financialStorage } from '@/shared/services/financial-storage.service'
-import { formatarMoeda } from '@/shared/utils/currency.utils'
-import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined'
+import { firebaseAuth } from '@/shared/services/firebase'
+import {
+  converterValorMonetario,
+  formatarValorMonetarioInput,
+  mascararValorMonetario,
+} from '@/shared/utils/currency.utils'
 import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined'
 import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined'
+import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined'
 import RestartAltOutlinedIcon from '@mui/icons-material/RestartAltOutlined'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
 import ShoppingBagOutlinedIcon from '@mui/icons-material/ShoppingBagOutlined'
-import TrendingUpOutlinedIcon from '@mui/icons-material/TrendingUpOutlined'
 import {
   Alert,
   Box,
@@ -19,18 +23,11 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Divider,
-  Paper,
   Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   TextField,
   Typography,
 } from '@mui/material'
+import { signOut } from 'firebase/auth'
 
 export const MetasPage: React.FC = () => {
   const [, setTick] = useState(0)
@@ -39,17 +36,21 @@ export const MetasPage: React.FC = () => {
   const state = financialStorage.getState()
   const mesAtual = financialStorage.getMesSelecionado()
 
-  const [metaPoupanca, setMetaPoupanca] = useState(mesAtual.metaPoupanca.toString())
-  const [metaDiaADia, setMetaDiaADia] = useState(mesAtual.metaDiaADia.toString())
+  const [metaPoupanca, setMetaPoupanca] = useState(
+    formatarValorMonetarioInput(mesAtual?.metaPoupanca ?? state.metaPoupancaPadrao),
+  )
+  const [metaDiaADia, setMetaDiaADia] = useState(
+    formatarValorMonetarioInput(mesAtual?.metaDiaADia ?? state.metaDiaADiaPadrao),
+  )
   const [sucesso, setSucesso] = useState(false)
   const [openResetConfirm, setOpenResetConfirm] = useState(false)
 
   const handleSalvarMetas = () => {
-    const p = parseFloat(metaPoupanca.replace(',', '.'))
-    const d = parseFloat(metaDiaADia.replace(',', '.'))
-    if (isNaN(p) || isNaN(d)) return
+    const p = converterValorMonetario(metaPoupanca)
+    const d = converterValorMonetario(metaDiaADia)
+    if (!Number.isFinite(p) || !Number.isFinite(d) || p < 0 || d < 0) return
 
-    financialStorage.atualizarMetas(mesAtual.id, p, d)
+    financialStorage.atualizarMetas(mesAtual?.id ?? '', p, d)
     setSucesso(true)
     setTimeout(() => setSucesso(false), 3000)
     refresh()
@@ -64,8 +65,21 @@ export const MetasPage: React.FC = () => {
   return (
     <Box sx={{ p: { xs: 2, sm: 3 }, maxWidth: 800, mx: 'auto' }}>
       <Typography variant="h5" sx={{ fontWeight: 700, mb: 2.5 }}>
-        Metas & Planejamento Financeiro
+        Conta e configurações
       </Typography>
+
+      <Card sx={{ borderRadius: 3, mb: 3 }}>
+        <CardContent sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+          <Box>
+            <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+              Minha conta
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              {firebaseAuth.currentUser?.email ?? 'Conta conectada'}
+            </Typography>
+          </Box>
+        </CardContent>
+      </Card>
 
       {sucesso && (
         <Alert severity="success" sx={{ mb: 2.5 }}>
@@ -77,14 +91,21 @@ export const MetasPage: React.FC = () => {
       <Card sx={{ borderRadius: 3, mb: 3, boxShadow: '0 2px 10px rgba(0,0,0,0.05)' }}>
         <CardContent sx={{ p: 2.5 }}>
           <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 2 }}>
-            Metas do Mês ({mesAtual.label}) e Padrão
+            {mesAtual
+              ? `Metas do mês (${mesAtual.label}) e padrão`
+              : 'Metas padrão para novos meses'}
           </Typography>
 
           <Stack spacing={2.5}>
             <TextField
               label="Meta de Poupança Acumulada (R$)"
               value={metaPoupanca}
-              onChange={(e) => setMetaPoupanca(e.target.value)}
+              onChange={(e) => setMetaPoupanca(mascararValorMonetario(e.target.value))}
+              required
+              error={
+                !Number.isFinite(converterValorMonetario(metaPoupanca)) ||
+                converterValorMonetario(metaPoupanca) < 0
+              }
               fullWidth
               helperText="Objetivo de saldo guardado/projetado para o mês"
               slotProps={{
@@ -97,7 +118,12 @@ export const MetasPage: React.FC = () => {
             <TextField
               label="Meta de Gastos do Dia a Dia (R$)"
               value={metaDiaADia}
-              onChange={(e) => setMetaDiaADia(e.target.value)}
+              onChange={(e) => setMetaDiaADia(mascararValorMonetario(e.target.value))}
+              required
+              error={
+                !Number.isFinite(converterValorMonetario(metaDiaADia)) ||
+                converterValorMonetario(metaDiaADia) < 0
+              }
               fullWidth
               helperText="Teto mensal planejado para as pequenas despesas do cotidiano"
               slotProps={{
@@ -111,6 +137,12 @@ export const MetasPage: React.FC = () => {
               variant="contained"
               startIcon={<SaveOutlinedIcon />}
               onClick={handleSalvarMetas}
+              disabled={
+                !Number.isFinite(converterValorMonetario(metaPoupanca)) ||
+                converterValorMonetario(metaPoupanca) < 0 ||
+                !Number.isFinite(converterValorMonetario(metaDiaADia)) ||
+                converterValorMonetario(metaDiaADia) < 0
+              }
               sx={{ alignSelf: 'flex-start' }}
             >
               Salvar Metas
@@ -119,112 +151,21 @@ export const MetasPage: React.FC = () => {
         </CardContent>
       </Card>
 
-      {/* Tabela de Evolução das Metas ao Longo do Ano */}
-      <Paper sx={{ borderRadius: 3, overflow: 'hidden', mb: 3 }}>
-        <Box sx={{ p: 2, bgcolor: 'grey.50', display: 'flex', alignItems: 'center', gap: 1 }}>
-          <TrendingUpOutlinedIcon color="primary" />
-          <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-            Projeção e Desempenho por Mês
-          </Typography>
-        </Box>
-        <Divider />
-        <TableContainer>
-          <Table size="small">
-            <TableHead>
-              <TableRow sx={{ bgcolor: 'grey.100' }}>
-                <TableCell sx={{ fontWeight: 700 }}>Mês</TableCell>
-                <TableCell align="right" sx={{ fontWeight: 700 }}>
-                  Saldo Final
-                </TableCell>
-                <TableCell align="right" sx={{ fontWeight: 700 }}>
-                  Meta Poupança
-                </TableCell>
-                <TableCell align="right" sx={{ fontWeight: 700 }}>
-                  Quanto Falta
-                </TableCell>
-                <TableCell align="right" sx={{ fontWeight: 700 }}>
-                  Dia a Dia
-                </TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {state.meses.map((m) => {
-                const r = financialStorage.calcularResumo(m)
-                const selecionado = m.id === mesAtual.id
-                return (
-                  <TableRow
-                    key={m.id}
-                    sx={{
-                      bgcolor: selecionado ? 'rgba(29, 64, 90, 0.08)' : 'inherit',
-                      fontWeight: selecionado ? 700 : 400,
-                    }}
-                  >
-                    <TableCell sx={{ fontWeight: selecionado ? 700 : 500 }}>
-                      {m.label} {selecionado && '⭐'}
-                    </TableCell>
-                    <TableCell
-                      align="right"
-                      sx={{
-                        color: r.saldoFinal >= 0 ? 'success.main' : 'error.main',
-                        fontWeight: 600,
-                      }}
-                    >
-                      {formatarMoeda(r.saldoFinal)}
-                    </TableCell>
-                    <TableCell align="right">{formatarMoeda(m.metaPoupanca)}</TableCell>
-                    <TableCell
-                      align="right"
-                      sx={{
-                        color: r.faltaPoupanca <= 0 ? 'success.main' : 'warning.dark',
-                        fontWeight: 600,
-                      }}
-                    >
-                      {r.faltaPoupanca <= 0 ? 'Atingida 🎉' : formatarMoeda(r.faltaPoupanca)}
-                    </TableCell>
-                    <TableCell
-                      align="right"
-                      sx={{
-                        color: r.saldoDiaADiaRestante < 0 ? 'error.main' : 'text.primary',
-                      }}
-                    >
-                      {formatarMoeda(r.gastoDiaADiaAtual)}
-                    </TableCell>
-                  </TableRow>
-                )
-              })}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </Paper>
-
-      {/* Backup & Exportação */}
+      {/* Importação de backup */}
       <Card sx={{ borderRadius: 3, mb: 3, boxShadow: '0 2px 10px rgba(0,0,0,0.05)' }}>
         <CardContent sx={{ p: 2.5 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-            <FileDownloadOutlinedIcon color="primary" />
+            <FileUploadOutlinedIcon color="primary" />
             <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-              Backup e Exportação dos Dados
+              Importar backup
             </Typography>
           </Box>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Exporte todos os seus dados e lançamentos em formato JSON para salvar uma cópia no seu
-            dispositivo ou transferir para outro aparelho.
+            Restaure dados financeiros a partir de um arquivo JSON de backup.
           </Typography>
 
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-            <Button
-              variant="contained"
-              startIcon={<FileDownloadOutlinedIcon />}
-              onClick={() => financialStorage.exportarBackup()}
-            >
-              Exportar Dados (Backup JSON)
-            </Button>
-
-            <Button
-              variant="outlined"
-              component="label"
-              startIcon={<FileUploadOutlinedIcon />}
-            >
+            <Button variant="outlined" component="label" startIcon={<FileUploadOutlinedIcon />}>
               Importar Backup JSON
               <input
                 type="file"
@@ -259,11 +200,11 @@ export const MetasPage: React.FC = () => {
       <Card sx={{ borderRadius: 3, border: '1px dashed #d32f2f' }}>
         <CardContent sx={{ p: 2 }}>
           <Typography variant="subtitle2" color="error.main" sx={{ fontWeight: 700, mb: 1 }}>
-            Restaurar Dados Originais da Planilha
+            Limpar dados financeiros
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Esta ação recarrega todos os meses (Abril a Dezembro de 2026), salários e contas a
-            partir do arquivo da planilha original.
+            Apaga os lançamentos, salários, contas bancárias e metas desta conta. O app continuará
+            com o mês atual vazio para você começar do zero.
           </Typography>
           <Button
             variant="outlined"
@@ -271,27 +212,37 @@ export const MetasPage: React.FC = () => {
             startIcon={<RestartAltOutlinedIcon />}
             onClick={() => setOpenResetConfirm(true)}
           >
-            Restaurar Dados da Planilha
+            Limpar meus dados
           </Button>
         </CardContent>
       </Card>
 
       {/* Diálogo de Confirmação de Reset */}
       <Dialog open={openResetConfirm} onClose={() => setOpenResetConfirm(false)} maxWidth="xs">
-        <DialogTitle>Restaurar Dados?</DialogTitle>
+        <DialogTitle>Limpar todos os dados?</DialogTitle>
         <DialogContent>
           <Typography variant="body2">
-            Tem certeza de que deseja restaurar os dados iniciais da planilha? Qualquer nova conta
-            adicionada será redefinida.
+            Esta ação não pode ser desfeita. Todos os dados financeiros salvos nesta conta serão
+            removidos e substituídos por um estado vazio.
           </Typography>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={() => setOpenResetConfirm(false)}>Cancelar</Button>
           <Button variant="contained" color="error" onClick={handleResetarDados}>
-            Confirmar e Restaurar
+            Confirmar e limpar
           </Button>
         </DialogActions>
       </Dialog>
+      <Button
+        fullWidth
+        variant="contained"
+        color="error"
+        startIcon={<LogoutOutlinedIcon />}
+        onClick={() => void signOut(firebaseAuth)}
+        sx={{ mt: 3 }}
+      >
+        Sair
+      </Button>
     </Box>
   )
 }

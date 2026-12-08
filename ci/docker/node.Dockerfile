@@ -11,7 +11,7 @@ ENV HOME=/tmp/home \
 RUN npm install -g yarn@1.22.22
 
 # Os diretórios de node_modules nascem graváveis para que os volumes nomeados herdem a permissão.
-RUN mkdir -p /tmp/home /workspace/node_modules \
+RUN mkdir -p /tmp/home/.yarn-cache /workspace/node_modules \
     && chmod -R 0777 /tmp/home /workspace
 
 WORKDIR /workspace

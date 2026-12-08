@@ -2,7 +2,14 @@ import React, { useState } from 'react'
 
 import { ContaBancaria, SalarioEntrada } from '@/shared/models/financial.model'
 import { financialStorage } from '@/shared/services/financial-storage.service'
-import { formatarMoeda } from '@/shared/utils/currency.utils'
+import {
+  converterValorMonetario,
+  formatarMoeda,
+  formatarValorMonetarioInput,
+  mascararMesAno,
+  mascararValorMonetario,
+  validarMesAno,
+} from '@/shared/utils/currency.utils'
 import AccountBalanceOutlinedIcon from '@mui/icons-material/AccountBalanceOutlined'
 import AddCircleOutlinedIcon from '@mui/icons-material/AddCircleOutlined'
 import DeleteOutlineOutlinedIcon from '@mui/icons-material/DeleteOutlineOutlined'
@@ -36,10 +43,23 @@ export const EntradasPage: React.FC = () => {
 
   const state = financialStorage.getState()
 
-  // Cálculos de Salários (Baseado na aba ENTRADAS da planilha)
-  const salariosComValor = state.salarios.filter((s) => s.valor > 0)
-  const totalRecebidoAno = state.salarios.reduce((acc, s) => acc + (s.valor || 0), 0)
-  const mediaMensal = salariosComValor.length > 0 ? totalRecebidoAno / salariosComValor.length : 0
+  // O resumo anual acompanha o ano do mês selecionado.
+  const anoResumo = financialStorage.getMesSelecionado()?.ano ?? new Date().getFullYear()
+  const salariosDoAno = state.salarios.filter((salario) => {
+    const periodo = /^(\d{1,2})\/(\d{4})$/.exec(String(salario.mesAno ?? '').trim())
+    return (periodo ? Number(periodo[2]) : salario.ano) === anoResumo
+  })
+  const salariosComValor = salariosDoAno.filter((salario) => salario.valor > 0)
+  const totalRecebidoAno = salariosDoAno.reduce((acc, salario) => acc + (salario.valor || 0), 0)
+  const mesesComSalario = new Set(
+    salariosComValor.map((salario) => {
+      const periodo = /^(\d{1,2})\/(\d{4})$/.exec(String(salario.mesAno ?? '').trim())
+      const mes = periodo ? Number(periodo[1]) : salario.mes
+      const ano = periodo ? Number(periodo[2]) : salario.ano
+      return `${ano}-${mes}`
+    }),
+  )
+  const mediaMensal = mesesComSalario.size > 0 ? totalRecebidoAno / mesesComSalario.size : 0
   const mediaAnual = totalRecebidoAno / 12 // Regra da planilha: SUM / 12
   const totalReservas = financialStorage.getTotalReservaBancos()
 
@@ -65,13 +85,14 @@ export const EntradasPage: React.FC = () => {
   const [saldoNovoBanco, setSaldoNovoBanco] = useState('')
 
   const handleSalvarSalario = () => {
-    const v = parseFloat(valorSalario.replace(',', '.'))
-    if (!mesAnoSalario.trim() || isNaN(v) || v <= 0) return
+    const periodo = validarMesAno(mesAnoSalario)
+    const v = converterValorMonetario(valorSalario)
+    if (!periodo || !Number.isFinite(v) || v <= 0) return
 
     financialStorage.adicionarSalario({
-      mesAno: mesAnoSalario.trim(),
-      mes: 1,
-      ano: 2026,
+      mesAno: `${String(periodo.mes).padStart(2, '0')}/${periodo.ano}`,
+      mes: periodo.mes,
+      ano: periodo.ano,
       valor: v,
       observacao: obsSalario.trim() || undefined,
     })
@@ -84,18 +105,21 @@ export const EntradasPage: React.FC = () => {
 
   const handleAbrirEditarSalario = (s: SalarioEntrada) => {
     setSalarioEditando(s)
-    setEditMesAnoSalario(s.mesAno)
-    setEditValorSalario(s.valor.toString())
+    setEditMesAnoSalario(mascararMesAno(s.mesAno))
+    setEditValorSalario(formatarValorMonetarioInput(s.valor))
     setEditObsSalario(s.observacao || '')
   }
 
   const handleSalvarEdicaoSalario = () => {
     if (!salarioEditando) return
-    const v = parseFloat(editValorSalario.replace(',', '.'))
-    if (!editMesAnoSalario.trim() || isNaN(v) || v <= 0) return
+    const periodo = validarMesAno(editMesAnoSalario)
+    const v = converterValorMonetario(editValorSalario)
+    if (!salarioEditando || !periodo || !Number.isFinite(v) || v <= 0) return
 
     financialStorage.atualizarSalario(salarioEditando.id, {
-      mesAno: editMesAnoSalario.trim(),
+      mesAno: `${String(periodo.mes).padStart(2, '0')}/${periodo.ano}`,
+      mes: periodo.mes,
+      ano: periodo.ano,
       valor: v,
       observacao: editObsSalario.trim() || undefined,
     })
@@ -105,8 +129,8 @@ export const EntradasPage: React.FC = () => {
 
   const handleSalvarEdicaoBanco = () => {
     if (!bancoEditando) return
-    const v = parseFloat(saldoBancoEdit.replace(',', '.'))
-    if (isNaN(v)) return
+    const v = converterValorMonetario(saldoBancoEdit)
+    if (!Number.isFinite(v)) return
 
     financialStorage.atualizarSaldoBanco(bancoEditando.id, v)
     setBancoEditando(null)
@@ -114,8 +138,8 @@ export const EntradasPage: React.FC = () => {
   }
 
   const handleSalvarNovoBanco = () => {
-    const v = parseFloat(saldoNovoBanco.replace(',', '.'))
-    if (!nomeNovoBanco.trim() || isNaN(v)) return
+    const v = converterValorMonetario(saldoNovoBanco)
+    if (!nomeNovoBanco.trim() || !Number.isFinite(v)) return
 
     financialStorage.adicionarBanco(nomeNovoBanco.trim(), v)
     setNomeNovoBanco('')
@@ -123,6 +147,21 @@ export const EntradasPage: React.FC = () => {
     setOpenNovoBanco(false)
     refresh()
   }
+
+  const periodoSalarioValido = validarMesAno(mesAnoSalario) !== null
+  const valorSalarioNumerico = converterValorMonetario(valorSalario)
+  const salarioNovoValido =
+    periodoSalarioValido && Number.isFinite(valorSalarioNumerico) && valorSalarioNumerico > 0
+  const periodoSalarioEditadoValido = validarMesAno(editMesAnoSalario) !== null
+  const valorSalarioEditadoNumerico = converterValorMonetario(editValorSalario)
+  const salarioEditadoValido =
+    periodoSalarioEditadoValido &&
+    Number.isFinite(valorSalarioEditadoNumerico) &&
+    valorSalarioEditadoNumerico > 0
+  const saldoBancoEditNumerico = converterValorMonetario(saldoBancoEdit)
+  const saldoBancoEditValido = Number.isFinite(saldoBancoEditNumerico)
+  const saldoNovoBancoNumerico = converterValorMonetario(saldoNovoBanco)
+  const bancoNovoValido = Boolean(nomeNovoBanco.trim()) && Number.isFinite(saldoNovoBancoNumerico)
 
   return (
     <Box sx={{ p: { xs: 2, sm: 3 }, maxWidth: 800, mx: 'auto' }}>
@@ -144,7 +183,7 @@ export const EntradasPage: React.FC = () => {
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
             <TrendingUpOutlinedIcon />
             <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-              RESUMO SALARIAL ANUAL
+              RESUMO SALARIAL {anoResumo}
             </Typography>
           </Box>
 
@@ -160,7 +199,7 @@ export const EntradasPage: React.FC = () => {
           >
             <Box>
               <Typography variant="caption" sx={{ opacity: 0.8 }}>
-                Total Recebido no Ano
+                Total Recebido em {anoResumo}
               </Typography>
               <Typography variant="h6" sx={{ fontWeight: 800 }}>
                 {formatarMoeda(totalRecebidoAno)}
@@ -255,7 +294,7 @@ export const EntradasPage: React.FC = () => {
                       size="small"
                       onClick={() => {
                         setBancoEditando(banco)
-                        setSaldoBancoEdit(banco.saldo.toString())
+                        setSaldoBancoEdit(formatarValorMonetarioInput(banco.saldo))
                       }}
                     >
                       <EditOutlinedIcon fontSize="small" />
@@ -312,10 +351,7 @@ export const EntradasPage: React.FC = () => {
 
                 <ListItemSecondaryAction>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <Typography
-                      variant="subtitle1"
-                      sx={{ fontWeight: 700, color: 'success.main' }}
-                    >
+                    <Typography variant="subtitle1" sx={{ fontWeight: 700, color: 'success.main' }}>
                       {formatarMoeda(salario.valor)}
                     </Typography>
 
@@ -355,7 +391,11 @@ export const EntradasPage: React.FC = () => {
               label="Mês/Ano"
               placeholder="Ex: 01/2027"
               value={mesAnoSalario}
-              onChange={(e) => setMesAnoSalario(e.target.value)}
+              onChange={(e) => setMesAnoSalario(mascararMesAno(e.target.value))}
+              required
+              error={Boolean(mesAnoSalario) && !validarMesAno(mesAnoSalario)}
+              helperText="Digite no formato MM/AAAA, por exemplo 01/2027."
+              slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 7 } }}
               fullWidth
               autoFocus
             />
@@ -363,7 +403,11 @@ export const EntradasPage: React.FC = () => {
               label="Valor Líquido (R$)"
               placeholder="Ex: 5200,00"
               value={valorSalario}
-              onChange={(e) => setValorSalario(e.target.value)}
+              onChange={(e) => setValorSalario(mascararValorMonetario(e.target.value))}
+              required
+              error={!Number.isFinite(valorSalarioNumerico) || valorSalarioNumerico <= 0}
+              helperText="Informe um valor maior que R$ 0,00."
+              slotProps={{ htmlInput: { inputMode: 'decimal' } }}
               fullWidth
             />
             <TextField
@@ -371,13 +415,14 @@ export const EntradasPage: React.FC = () => {
               placeholder="Ex: Salário base + horas extras"
               value={obsSalario}
               onChange={(e) => setObsSalario(e.target.value)}
+              slotProps={{ htmlInput: { maxLength: 250 } }}
               fullWidth
             />
           </Stack>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={() => setOpenSalario(false)}>Cancelar</Button>
-          <Button variant="contained" onClick={handleSalvarSalario}>
+          <Button variant="contained" onClick={handleSalvarSalario} disabled={!salarioNovoValido}>
             Salvar
           </Button>
         </DialogActions>
@@ -395,7 +440,11 @@ export const EntradasPage: React.FC = () => {
           <TextField
             label="Novo Saldo em Conta (R$)"
             value={saldoBancoEdit}
-            onChange={(e) => setSaldoBancoEdit(e.target.value)}
+            onChange={(e) => setSaldoBancoEdit(mascararValorMonetario(e.target.value))}
+            required
+            error={!saldoBancoEditValido}
+            helperText="Informe o saldo, inclusive negativo se houver limite usado."
+            slotProps={{ htmlInput: { inputMode: 'decimal' } }}
             fullWidth
             sx={{ mt: 1 }}
             autoFocus
@@ -403,7 +452,11 @@ export const EntradasPage: React.FC = () => {
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={() => setBancoEditando(null)}>Cancelar</Button>
-          <Button variant="contained" onClick={handleSalvarEdicaoBanco}>
+          <Button
+            variant="contained"
+            onClick={handleSalvarEdicaoBanco}
+            disabled={!saldoBancoEditValido}
+          >
             Atualizar
           </Button>
         </DialogActions>
@@ -419,6 +472,9 @@ export const EntradasPage: React.FC = () => {
               placeholder="Ex: NUBANK, INTER, ITAÚ"
               value={nomeNovoBanco}
               onChange={(e) => setNomeNovoBanco(e.target.value)}
+              required
+              error={!nomeNovoBanco.trim()}
+              slotProps={{ htmlInput: { maxLength: 60 } }}
               fullWidth
               autoFocus
             />
@@ -426,14 +482,18 @@ export const EntradasPage: React.FC = () => {
               label="Saldo Atual (R$)"
               placeholder="Ex: 500,00"
               value={saldoNovoBanco}
-              onChange={(e) => setSaldoNovoBanco(e.target.value)}
+              onChange={(e) => setSaldoNovoBanco(mascararValorMonetario(e.target.value))}
+              required
+              error={!Number.isFinite(saldoNovoBancoNumerico)}
+              helperText="Informe o saldo atual da conta."
+              slotProps={{ htmlInput: { inputMode: 'decimal' } }}
               fullWidth
             />
           </Stack>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={() => setOpenNovoBanco(false)}>Cancelar</Button>
-          <Button variant="contained" onClick={handleSalvarNovoBanco}>
+          <Button variant="contained" onClick={handleSalvarNovoBanco} disabled={!bancoNovoValido}>
             Cadastrar
           </Button>
         </DialogActions>
@@ -452,13 +512,23 @@ export const EntradasPage: React.FC = () => {
             <TextField
               label="Mês/Ano"
               value={editMesAnoSalario}
-              onChange={(e) => setEditMesAnoSalario(e.target.value)}
+              onChange={(e) => setEditMesAnoSalario(mascararMesAno(e.target.value))}
+              required
+              error={Boolean(editMesAnoSalario) && !validarMesAno(editMesAnoSalario)}
+              helperText="Digite no formato MM/AAAA, por exemplo 01/2027."
+              slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 7 } }}
               fullWidth
             />
             <TextField
               label="Valor Líquido (R$)"
               value={editValorSalario}
-              onChange={(e) => setEditValorSalario(e.target.value)}
+              onChange={(e) => setEditValorSalario(mascararValorMonetario(e.target.value))}
+              required
+              error={
+                !Number.isFinite(valorSalarioEditadoNumerico) || valorSalarioEditadoNumerico <= 0
+              }
+              helperText="Informe um valor maior que R$ 0,00."
+              slotProps={{ htmlInput: { inputMode: 'decimal' } }}
               fullWidth
               autoFocus
             />
@@ -466,13 +536,18 @@ export const EntradasPage: React.FC = () => {
               label="Observações / Composição"
               value={editObsSalario}
               onChange={(e) => setEditObsSalario(e.target.value)}
+              slotProps={{ htmlInput: { maxLength: 250 } }}
               fullWidth
             />
           </Stack>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={() => setSalarioEditando(null)}>Cancelar</Button>
-          <Button variant="contained" onClick={handleSalvarEdicaoSalario}>
+          <Button
+            variant="contained"
+            onClick={handleSalvarEdicaoSalario}
+            disabled={!salarioEditadoValido}
+          >
             Salvar Alterações
           </Button>
         </DialogActions>

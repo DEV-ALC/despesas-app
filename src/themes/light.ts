@@ -103,8 +103,8 @@ export const lightTheme = createTheme({
       contrastText: '#FFF',
     },
     background: {
-      default: '#F8F8F8',
-      paper: '#FFF',
+      default: '#ECEFED',
+      paper: '#F6F7F4',
     },
     button: {
       light: '#E0ECF5',

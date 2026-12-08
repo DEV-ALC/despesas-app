@@ -2,8 +2,8 @@ import { AppRoutePath } from '@/shared/enums/routes.enum'
 import { MenuItem } from '@/shared/models/menu-item.model'
 import { lightTheme } from '@/themes/light'
 import AccountBalanceWalletOutlinedIcon from '@mui/icons-material/AccountBalanceWalletOutlined'
+import AccountCircleOutlinedIcon from '@mui/icons-material/AccountCircleOutlined'
 import CreditCardOutlinedIcon from '@mui/icons-material/CreditCardOutlined'
-import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined'
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined'
 
 export const menuItems: MenuItem[] = [
@@ -32,9 +32,9 @@ export const menuItems: MenuItem[] = [
     disabled: false,
   },
   {
-    label: 'Metas',
-    icon: FlagOutlinedIcon,
-    href: AppRoutePath.METAS,
+    label: 'Conta',
+    icon: AccountCircleOutlinedIcon,
+    href: AppRoutePath.ACCOUNT,
     iconColor: lightTheme.palette.primary.main,
     backgroundColor: lightTheme.palette.button.light,
     disabled: false,

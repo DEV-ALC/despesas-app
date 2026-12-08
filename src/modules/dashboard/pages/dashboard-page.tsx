@@ -1,10 +1,16 @@
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router'
 
+import ProjectionTable from '@/modules/metas/components/projection-table'
+import EmptyMonthState from '@/shared/components/empty-month-state'
 import { AppRoutePath } from '@/shared/enums/routes.enum'
+import { FinancialState, MesFinanceiro } from '@/shared/models/financial.model'
 import { financialStorage } from '@/shared/services/financial-storage.service'
-import { formatarMoeda } from '@/shared/utils/currency.utils'
-import AccountBalanceWalletOutlinedIcon from '@mui/icons-material/AccountBalanceWalletOutlined'
+import {
+  converterValorMonetario,
+  formatarMoeda,
+  mascararValorMonetario,
+} from '@/shared/utils/currency.utils'
 import AddCircleOutlinedIcon from '@mui/icons-material/AddCircleOutlined'
 import CreditCardOutlinedIcon from '@mui/icons-material/CreditCardOutlined'
 import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined'
@@ -37,13 +43,47 @@ import {
 } from '@mui/material'
 
 export const DashboardPage: React.FC = () => {
+  const [, setTick] = useState(0)
+  const state = financialStorage.getState()
+  const mesAtual = financialStorage.getMesSelecionado()
+
+  if (!mesAtual) {
+    return (
+      <>
+        <EmptyMonthState
+          title="Prepare seu primeiro mês"
+          description="Você pode cadastrar suas contas bancárias e definir suas metas antes de abrir um mês. Depois, crie o mês para começar a lançar despesas e compras do cartão."
+          allowSetupFirst
+          onMonthCreated={() => setTick((tick) => tick + 1)}
+        />
+        <Box sx={{ p: { xs: 2, sm: 3 }, maxWidth: 800, mx: 'auto' }}>
+          <ProjectionTable />
+        </Box>
+      </>
+    )
+  }
+
+  return (
+    <DashboardContent
+      state={state}
+      mesAtual={mesAtual}
+      onMonthChange={() => setTick((tick) => tick + 1)}
+    />
+  )
+}
+
+const DashboardContent: React.FC<{
+  state: FinancialState
+  mesAtual: MesFinanceiro
+  onMonthChange: () => void
+}> = ({ state, mesAtual, onMonthChange }) => {
   const navigate = useNavigate()
   const [, setTick] = useState(0)
   const refresh = () => setTick((t) => t + 1)
 
-  const state = financialStorage.getState()
-  const mesAtual = financialStorage.getMesSelecionado()
   const resumo = financialStorage.calcularResumo(mesAtual)
+  const saldoBancos = financialStorage.getTotalReservaBancos()
+  const faltaMetaPoupanca = resumo.metaPoupanca - saldoBancos
 
   // Diálogo para adicionar gasto do dia a dia
   const [openGastoDiaDia, setOpenGastoDiaDia] = useState(false)
@@ -63,8 +103,8 @@ export const DashboardPage: React.FC = () => {
   const [novoMesAno, setNovoMesAno] = useState(new Date().getFullYear())
 
   const handleSalvarGastoDiaDia = () => {
-    const v = parseFloat(valorGasto.replace(',', '.'))
-    if (isNaN(v) || v < 0) return
+    const v = converterValorMonetario(valorGasto)
+    if (!Number.isFinite(v) || v < 0) return
 
     if (modoDiaDia === 'total') {
       financialStorage.definirValorDiaADia(mesAtual.id, v)
@@ -84,8 +124,8 @@ export const DashboardPage: React.FC = () => {
   }
 
   const handleSalvarConta = () => {
-    const v = parseFloat(valorConta.replace(',', '.'))
-    if (!descricaoConta.trim() || isNaN(v) || v <= 0) return
+    const v = converterValorMonetario(valorConta)
+    if (!descricaoConta.trim() || !Number.isFinite(v) || v <= 0) return
 
     financialStorage.adicionarConta(mesAtual.id, {
       descricao: descricaoConta.trim(),
@@ -103,18 +143,33 @@ export const DashboardPage: React.FC = () => {
   const handleCriarNovoMes = () => {
     financialStorage.criarNovoMes(novoMesAno, novoMesNumero)
     setOpenNovoMes(false)
-    refresh()
+    onMonthChange()
+    void financialStorage
+      .recarregarDadosRemotos()
+      .then(onMonthChange)
+      .catch((error: unknown) => console.error('Falha ao recarregar o mês criado', error))
   }
 
   const progressoPoupanca =
     resumo.metaPoupanca > 0
-      ? Math.min(Math.max((resumo.saldoFinal / resumo.metaPoupanca) * 100, 0), 100)
+      ? Math.min(Math.max((saldoBancos / resumo.metaPoupanca) * 100, 0), 100)
       : 0
 
   const progressoDiaADia =
     resumo.metaDiaADia > 0
       ? Math.min(Math.max((resumo.gastoDiaADiaAtual / resumo.metaDiaADia) * 100, 0), 100)
       : 0
+
+  const valorGastoNumerico = converterValorMonetario(valorGasto)
+  const gastoDiaDiaValido =
+    Number.isFinite(valorGastoNumerico) &&
+    (modoDiaDia === 'total'
+      ? valorGastoNumerico >= 0
+      : valorGastoNumerico > 0 && Boolean(descricaoGasto.trim()))
+  const valorContaNumerico = converterValorMonetario(valorConta)
+  const contaValida =
+    Boolean(descricaoConta.trim()) && Number.isFinite(valorContaNumerico) && valorContaNumerico > 0
+  const anoNovoMesValido = Number.isInteger(novoMesAno) && novoMesAno >= 1900 && novoMesAno <= 2100
 
   return (
     <Box sx={{ p: { xs: 2, sm: 3 }, maxWidth: 800, mx: 'auto' }}>
@@ -136,7 +191,7 @@ export const DashboardPage: React.FC = () => {
             label="Mês Referência"
             onChange={(e) => {
               financialStorage.setMesSelecionado(e.target.value)
-              refresh()
+              onMonthChange()
             }}
           >
             {state.meses.map((m) => (
@@ -187,16 +242,16 @@ export const DashboardPage: React.FC = () => {
             >
               <Box>
                 <Typography variant="caption" sx={{ opacity: 0.8 }}>
-                  Saldo Final Previsto:
+                  Saldo atual nos bancos:
                 </Typography>
                 <Typography
                   variant="h5"
                   sx={{
                     fontWeight: 700,
-                    color: resumo.saldoFinal >= 0 ? '#57AB27' : '#DB412C',
+                    color: saldoBancos >= 0 ? '#57AB27' : '#DB412C',
                   }}
                 >
-                  {formatarMoeda(resumo.saldoFinal)}
+                  {formatarMoeda(saldoBancos)}
                 </Typography>
               </Box>
 
@@ -206,9 +261,7 @@ export const DashboardPage: React.FC = () => {
                 </Typography>
                 <Typography variant="body1" sx={{ fontWeight: 600, color: '#FCE000' }}>
                   Falta:{' '}
-                  {resumo.faltaPoupanca > 0
-                    ? formatarMoeda(resumo.faltaPoupanca)
-                    : 'Meta Atingida! 🎉'}
+                  {faltaMetaPoupanca > 0 ? formatarMoeda(faltaMetaPoupanca) : 'Meta Atingida! 🎉'}
                 </Typography>
               </Box>
             </Box>
@@ -230,58 +283,6 @@ export const DashboardPage: React.FC = () => {
               <Typography variant="caption" sx={{ opacity: 0.7, mt: 0.5, display: 'block' }}>
                 Progresso: {progressoPoupanca.toFixed(1)}%
               </Typography>
-            </Box>
-          </CardContent>
-        </Card>
-
-        {/* Card Saldo em Conta / Reservas */}
-        <Card sx={{ borderRadius: 3, boxShadow: '0 2px 12px rgba(0,0,0,0.05)' }}>
-          <CardContent sx={{ p: 2 }}>
-            <Box
-              sx={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                mb: 1.5,
-              }}
-            >
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <AccountBalanceWalletOutlinedIcon color="primary" />
-                <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                  Reserva Atual nos Bancos
-                </Typography>
-              </Box>
-              <Button size="small" onClick={() => navigate(AppRoutePath.ENTRADAS)}>
-                Ver Bancos
-              </Button>
-            </Box>
-
-            <Typography variant="h5" sx={{ fontWeight: 700, color: 'primary.main', mb: 1 }}>
-              {formatarMoeda(resumo.saldoAtual)}
-            </Typography>
-
-            <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
-              {state.contasBancarias.map((b) => (
-                <Box
-                  key={b.id}
-                  sx={{
-                    px: 1.5,
-                    py: 0.5,
-                    borderRadius: 2,
-                    bgcolor: 'grey.100',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 1,
-                  }}
-                >
-                  <Typography variant="caption" sx={{ fontWeight: 600 }}>
-                    {b.nome}:
-                  </Typography>
-                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                    {formatarMoeda(b.saldo)}
-                  </Typography>
-                </Box>
-              ))}
             </Box>
           </CardContent>
         </Card>
@@ -502,6 +503,8 @@ export const DashboardPage: React.FC = () => {
                 placeholder="Ex: Padaria, Farmácia, Lanche"
                 value={descricaoGasto}
                 onChange={(e) => setDescricaoGasto(e.target.value)}
+                required={modoDiaDia === 'item'}
+                slotProps={{ htmlInput: { maxLength: 100 } }}
                 fullWidth
                 autoFocus
               />
@@ -511,7 +514,15 @@ export const DashboardPage: React.FC = () => {
               label={modoDiaDia === 'total' ? 'Valor Total do Mês (R$)' : 'Valor do Gasto (R$)'}
               placeholder={modoDiaDia === 'total' ? 'Ex: 1500,00 ou 2000' : 'Ex: 45,90'}
               value={valorGasto}
-              onChange={(e) => setValorGasto(e.target.value)}
+              onChange={(e) => setValorGasto(mascararValorMonetario(e.target.value))}
+              required
+              error={!gastoDiaDiaValido}
+              helperText={
+                modoDiaDia === 'item'
+                  ? 'Informe um valor maior que R$ 0,00.'
+                  : 'Informe um valor não negativo.'
+              }
+              slotProps={{ htmlInput: { inputMode: 'decimal' } }}
               fullWidth
               autoFocus={modoDiaDia === 'total'}
             />
@@ -519,7 +530,11 @@ export const DashboardPage: React.FC = () => {
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={() => setOpenGastoDiaDia(false)}>Cancelar</Button>
-          <Button variant="contained" onClick={handleSalvarGastoDiaDia}>
+          <Button
+            variant="contained"
+            onClick={handleSalvarGastoDiaDia}
+            disabled={!gastoDiaDiaValido}
+          >
             Salvar
           </Button>
         </DialogActions>
@@ -535,6 +550,8 @@ export const DashboardPage: React.FC = () => {
               placeholder="Ex: Água, Luz, Condomínio, Aluguel"
               value={descricaoConta}
               onChange={(e) => setDescricaoConta(e.target.value)}
+              required
+              slotProps={{ htmlInput: { maxLength: 100 } }}
               fullWidth
               autoFocus
             />
@@ -542,7 +559,11 @@ export const DashboardPage: React.FC = () => {
               label="Valor (R$)"
               placeholder="Ex: 150,00"
               value={valorConta}
-              onChange={(e) => setValorConta(e.target.value)}
+              onChange={(e) => setValorConta(mascararValorMonetario(e.target.value))}
+              required
+              error={!Number.isFinite(valorContaNumerico) || valorContaNumerico <= 0}
+              helperText="Informe um valor maior que R$ 0,00."
+              slotProps={{ htmlInput: { inputMode: 'decimal' } }}
               fullWidth
             />
             <FormControl fullWidth>
@@ -563,7 +584,7 @@ export const DashboardPage: React.FC = () => {
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={() => setOpenConta(false)}>Cancelar</Button>
-          <Button variant="contained" onClick={handleSalvarConta}>
+          <Button variant="contained" onClick={handleSalvarConta} disabled={!contaValida}>
             Cadastrar Conta
           </Button>
         </DialogActions>
@@ -601,6 +622,10 @@ export const DashboardPage: React.FC = () => {
               type="number"
               value={novoMesAno}
               onChange={(e) => setNovoMesAno(Number(e.target.value))}
+              required
+              error={!Number.isInteger(novoMesAno) || novoMesAno < 1900 || novoMesAno > 2100}
+              helperText="Informe um ano entre 1900 e 2100."
+              slotProps={{ htmlInput: { min: 1900, max: 2100, step: 1 } }}
               fullWidth
             />
             <Typography variant="caption" color="text.secondary">
@@ -611,11 +636,12 @@ export const DashboardPage: React.FC = () => {
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={() => setOpenNovoMes(false)}>Cancelar</Button>
-          <Button variant="contained" onClick={handleCriarNovoMes}>
+          <Button variant="contained" onClick={handleCriarNovoMes} disabled={!anoNovoMesValido}>
             Criar Mês
           </Button>
         </DialogActions>
       </Dialog>
+      <ProjectionTable />
     </Box>
   )
 }

@@ -25,6 +25,14 @@ export interface DespesaMes {
   dataPagamento?: string
 }
 
+export interface DespesaFixa {
+  id: string
+  descricao: string
+  valor: number
+  categoria?: string
+  vencimento?: string
+}
+
 export interface DespesaCartao {
   id: string
   descricao: string
@@ -61,6 +69,7 @@ export interface MesFinanceiro {
 
 export interface FinancialState {
   contasBancarias: ContaBancaria[]
+  despesasFixas: DespesaFixa[]
   salarios: SalarioEntrada[]
   meses: MesFinanceiro[]
   mesSelecionadoId: string

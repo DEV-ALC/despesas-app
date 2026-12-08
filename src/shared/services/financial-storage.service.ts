@@ -1,6 +1,7 @@
 import { INITIAL_FINANCIAL_STATE } from '@/shared/consts/seed-data.const'
 import {
   ContaBancaria,
+  DespesaFixa,
   DespesaCartao,
   DespesaMes,
   FinancialState,
@@ -8,9 +9,7 @@ import {
   MesFinanceiro,
   SalarioEntrada,
 } from '@/shared/models/financial.model'
-
-const STORAGE_KEY = 'despesas_pessoais_data_v1'
-
+import { financialFirestore } from '@/shared/services/financial-firestore.service'
 const NOMES_MESES = [
   'JANEIRO',
   'FEVEREIRO',
@@ -41,12 +40,16 @@ const LABELS_MESES = [
   'Dezembro',
 ]
 
+const chaveMesSelecionado = (usuarioId: string) => `despesas_pessoais_mes_selecionado_${usuarioId}`
+
 export interface ResumoCalculado {
   totalAPagar: number
   totalPago: number
   totalPagasAPagar: number
-  saldoAtual: number
+  saldoBase: number
   saldoFinal: number
+  salarioPeriodo: number
+  baseFechamento: 'bancos' | 'salario'
   metaPoupanca: number
   faltaPoupanca: number
   totalCartao: number
@@ -58,23 +61,42 @@ export interface ResumoCalculado {
 
 class FinancialStorageService {
   private state: FinancialState | null = null
+  private userId: string | null = null
+  private remoteWriteQueue: Promise<void> = Promise.resolve()
+  private syncError: unknown = null
+
+  public async carregarDadosRemotos(userId: string): Promise<void> {
+    await this.remoteWriteQueue
+    this.userId = userId
+    const estadoEstruturado = await financialFirestore.carregarEstado(userId)
+
+    if (estadoEstruturado) {
+      this.state = estadoEstruturado
+      this.restaurarMesSelecionadoLocal(userId)
+      return
+    }
+
+    this.state = this.clonarEstadoInicial()
+    this.restaurarMesSelecionadoLocal(userId)
+    this.persist()
+    await this.remoteWriteQueue
+  }
+
+  public desvincularUsuario(): void {
+    this.userId = null
+    this.state = null
+  }
 
   public getState(): FinancialState {
     if (this.state) return this.state
 
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY)
-      if (stored) {
-        this.state = JSON.parse(stored) as FinancialState
-        return this.state
-      }
-    } catch {
-      // LocalStorage unavailable, fallback to initial state
-    }
-
-    this.state = JSON.parse(JSON.stringify(INITIAL_FINANCIAL_STATE)) as FinancialState
+    this.state = this.clonarEstadoInicial()
     this.persist()
     return this.state
+  }
+
+  private clonarEstadoInicial(): FinancialState {
+    return JSON.parse(JSON.stringify(INITIAL_FINANCIAL_STATE)) as FinancialState
   }
 
   public saveState(newState: FinancialState): void {
@@ -82,37 +104,161 @@ class FinancialStorageService {
     this.persist()
   }
 
+  public async sincronizarAgora(): Promise<void> {
+    this.persist()
+    await this.remoteWriteQueue
+    if (this.syncError) throw this.syncError
+  }
+
+  public async recarregarDadosRemotos(): Promise<void> {
+    const usuarioId = this.userId
+    if (!usuarioId) return
+
+    await this.remoteWriteQueue
+    if (this.syncError) throw this.syncError
+    try {
+      await this.carregarDadosRemotos(usuarioId)
+      this.syncError = null
+      this.publicarEstadoSincronizacao('ok')
+    } catch (error) {
+      this.syncError = error
+      this.publicarEstadoSincronizacao(
+        'erro',
+        'Não foi possível confirmar o novo mês no Firestore. Verifique a conexão e tente novamente.',
+      )
+      throw error
+    }
+  }
+
   public resetToInitial(): FinancialState {
     this.state = JSON.parse(JSON.stringify(INITIAL_FINANCIAL_STATE)) as FinancialState
+    this.limparMesSelecionadoLocal()
     this.persist()
     return this.state
   }
 
   private persist(): void {
-    try {
-      if (this.state) {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state))
-      }
-    } catch (e) {
-      console.warn('Erro ao salvar no localStorage', e)
-    }
+    if (!this.state || !this.userId) return
+
+    const usuarioId = this.userId
+    const estadoParaSalvar = JSON.parse(JSON.stringify(this.state)) as FinancialState
+    this.remoteWriteQueue = this.remoteWriteQueue
+      .catch(() => undefined)
+      .then(() => financialFirestore.salvarEstado(usuarioId, estadoParaSalvar))
+      .then(() => {
+        this.syncError = null
+        this.publicarEstadoSincronizacao('ok')
+      })
+      .catch((error: unknown) => {
+        this.syncError = error
+        console.error('Erro ao sincronizar dados com o Firebase', error)
+        const codigo = (error as { code?: string } | null)?.code
+        const mensagem =
+          codigo === 'permission-denied'
+            ? 'O Firestore recusou o salvamento. Confira as regras publicadas.'
+            : 'A alteração não foi salva na nuvem. Verifique a conexão e tente sincronizar novamente.'
+        this.publicarEstadoSincronizacao('erro', mensagem)
+      })
   }
 
-  public getMesSelecionado(): MesFinanceiro {
+  private publicarEstadoSincronizacao(status: 'ok' | 'erro', mensagem?: string): void {
+    if (typeof window === 'undefined') return
+    window.dispatchEvent(
+      new CustomEvent('financial-sync-status', {
+        detail: { status, mensagem },
+      }),
+    )
+  }
+
+  public getMesSelecionado(): MesFinanceiro | null {
     const s = this.getState()
     const mes = s.meses.find((m) => m.id === s.mesSelecionadoId)
-    return mes ?? s.meses[s.meses.length - 1]
+    return mes ?? s.meses[s.meses.length - 1] ?? null
   }
 
   public setMesSelecionado(mesId: string): void {
     const s = this.getState()
+    if (!s.meses.some((mes) => mes.id === mesId)) return
     s.mesSelecionadoId = mesId
-    this.saveState(s)
+    this.salvarMesSelecionadoLocal(mesId)
+  }
+
+  private restaurarMesSelecionadoLocal(usuarioId: string): void {
+    if (!this.state) return
+
+    let mesLocal: string | null = null
+    try {
+      mesLocal = localStorage.getItem(chaveMesSelecionado(usuarioId))
+    } catch {
+      // Sem preferência local, o app seleciona o mês mais recente.
+    }
+
+    const mesExiste = this.state.meses.some((mes) => mes.id === mesLocal)
+    this.state.mesSelecionadoId = mesExiste
+      ? (mesLocal as string)
+      : (this.state.meses.at(-1)?.id ?? '')
+
+    if (this.state.mesSelecionadoId) this.salvarMesSelecionadoLocal(this.state.mesSelecionadoId)
+    else this.limparMesSelecionadoLocal(usuarioId)
+  }
+
+  private salvarMesSelecionadoLocal(mesId: string): void {
+    if (!this.userId) return
+    try {
+      localStorage.setItem(chaveMesSelecionado(this.userId), mesId)
+    } catch {
+      // A seleção continua aplicada em memória nesta sessão.
+    }
+  }
+
+  private limparMesSelecionadoLocal(usuarioId = this.userId): void {
+    if (!usuarioId) return
+    try {
+      localStorage.removeItem(chaveMesSelecionado(usuarioId))
+    } catch {
+      // A ausência da preferência não impede o uso do app.
+    }
   }
 
   public getTotalReservaBancos(): number {
     const s = this.getState()
     return s.contasBancarias.reduce((acc, b) => acc + (b.saldo || 0), 0)
+  }
+
+  private getSalarioDoMes(mes: MesFinanceiro): number {
+    const salarios = this.getState().salarios
+    return salarios
+      .filter((salario) => {
+        const periodo = /^(\d{1,2})\/(\d{4})$/.exec(String(salario.mesAno ?? '').trim())
+        const mesSalario = periodo ? Number(periodo[1]) : salario.mes
+        const anoSalario = periodo ? Number(periodo[2]) : salario.ano
+        return mesSalario === mes.mes && anoSalario === mes.ano
+      })
+      .reduce((total, salario) => total + (salario.valor || 0), 0)
+  }
+
+  public adicionarDespesaFixa(dados: Omit<DespesaFixa, 'id'>): void {
+    const estado = this.getState()
+    estado.despesasFixas ??= []
+    estado.despesasFixas.push({
+      ...dados,
+      id: `despesa-fixa-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    })
+    this.saveState(estado)
+  }
+
+  public atualizarDespesaFixa(id: string, dados: Partial<Omit<DespesaFixa, 'id'>>): void {
+    const estado = this.getState()
+    const despesa = (estado.despesasFixas ?? []).find((item) => item.id === id)
+    if (!despesa) return
+    Object.assign(despesa, dados)
+    this.saveState(estado)
+  }
+
+  public removerDespesaFixa(id: string): void {
+    const estado = this.getState()
+    estado.despesasFixas = (estado.despesasFixas ?? []).filter((item) => item.id !== id)
+    this.saveState(estado)
   }
 
   public calcularResumo(mes: MesFinanceiro): ResumoCalculado {
@@ -124,11 +270,14 @@ class FinancialStorageService {
 
     const totalPagasAPagar = totalAPagar + totalPago
 
-    // Saldo atual: se o mês tiver um saldo manual definido usa ele, senão usa a soma de reservas
-    const saldoAtual = mes.saldoAtualManual ?? this.getTotalReservaBancos()
-
-    // Regra da planilha: Saldo Final = Saldo Atual - Total a Pagar
-    const saldoFinal = saldoAtual - totalAPagar
+    const salarioPeriodo = this.getSalarioDoMes(mes)
+    const agora = new Date()
+    const mesAtual = mes.ano === agora.getFullYear() && mes.mes === agora.getMonth() + 1
+    const baseFechamento = mesAtual ? 'bancos' : 'salario'
+    const saldoBase = mesAtual
+      ? (mes.saldoAtualManual ?? this.getTotalReservaBancos())
+      : salarioPeriodo
+    const saldoFinal = mesAtual ? saldoBase - totalAPagar : saldoBase - totalPagasAPagar
 
     // Regra da planilha: Falta = Meta Poupança - Saldo Final
     const faltaPoupanca = mes.metaPoupanca - saldoFinal
@@ -147,7 +296,7 @@ class FinancialStorageService {
     const contaDiaADia = mes.contas.find(
       (c) => c.origem === 'dia_a_dia' || c.descricao.toLowerCase().includes('dia a dia'),
     )
-    const gastoDiaADiaAtual = somaItensDiaADia > 0 ? somaItensDiaADia : (contaDiaADia?.valor || 0)
+    const gastoDiaADiaAtual = somaItensDiaADia > 0 ? somaItensDiaADia : contaDiaADia?.valor || 0
 
     // Restante da meta do dia a dia
     const saldoDiaADiaRestante = mes.metaDiaADia - gastoDiaADiaAtual
@@ -156,8 +305,10 @@ class FinancialStorageService {
       totalAPagar,
       totalPago,
       totalPagasAPagar,
-      saldoAtual,
+      saldoBase,
       saldoFinal,
+      salarioPeriodo,
+      baseFechamento,
       metaPoupanca: mes.metaPoupanca,
       faltaPoupanca,
       totalCartao,
@@ -377,9 +528,21 @@ class FinancialStorageService {
     const id = `${ano}-${mesPad}`
 
     const existente = s.meses.find((m) => m.id === id)
-    if (existente) return existente
+    if (existente) {
+      s.mesSelecionadoId = id
+      this.salvarMesSelecionadoLocal(id)
+      return existente
+    }
 
-    const mesAnterior = s.meses[s.meses.length - 1]
+    const mesAnteriorNumero = mesNumero === 1 ? 12 : mesNumero - 1
+    const anoAnterior = mesNumero === 1 ? ano - 1 : ano
+    const idMesAnterior = `${anoAnterior}-${String(mesAnteriorNumero).padStart(2, '0')}`
+    const mesAnterior =
+      s.meses.find((mes) => mes.id === idMesAnterior) ??
+      s.meses
+        .filter((mes) => mes.id < id)
+        .sort((mesA, mesB) => mesA.id.localeCompare(mesB.id))
+        .at(-1)
 
     // Progredir itens do cartão do mês anterior
     const novosItensCartao: DespesaCartao[] = []
@@ -408,20 +571,12 @@ class FinancialStorageService {
       }
     }
 
-    // Copiar contas fixas (excluindo dia a dia e cartão que são dinâmicos)
-    const novasContas: DespesaMes[] = []
-    if (mesAnterior) {
-      for (const conta of mesAnterior.contas) {
-        if (conta.origem !== 'cartao' && conta.origem !== 'dia_a_dia') {
-          novasContas.push({
-            ...conta,
-            id: `conta-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-            paga: false,
-            dataPagamento: undefined,
-          })
-        }
-      }
-    }
+    const novasContas: DespesaMes[] = (s.despesasFixas ?? []).map((despesa) => ({
+      ...despesa,
+      id: `conta-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      paga: false,
+      origem: 'manual',
+    }))
 
     const novoMes: MesFinanceiro = {
       id,
@@ -438,7 +593,9 @@ class FinancialStorageService {
 
     this.sincronizarContaComposicao(novoMes)
     s.meses.push(novoMes)
+    s.meses.sort((mesA, mesB) => mesA.id.localeCompare(mesB.id))
     s.mesSelecionadoId = id
+    this.salvarMesSelecionadoLocal(id)
     this.saveState(s)
     return novoMes
   }
@@ -495,7 +652,7 @@ class FinancialStorageService {
 
   public atualizarSalario(
     salarioId: string,
-    dados: { mesAno?: string; valor?: number; observacao?: string },
+    dados: { mesAno?: string; mes?: number; ano?: number; valor?: number; observacao?: string },
   ): void {
     const s = this.getState()
     const salario = s.salarios.find((s1) => s1.id === salarioId)
@@ -504,6 +661,8 @@ class FinancialStorageService {
     if (dados.mesAno !== undefined && dados.mesAno.trim()) {
       salario.mesAno = dados.mesAno.trim()
     }
+    if (dados.mes !== undefined) salario.mes = dados.mes
+    if (dados.ano !== undefined) salario.ano = dados.ano
     if (dados.valor !== undefined && !isNaN(dados.valor)) {
       salario.valor = dados.valor
     }
@@ -526,11 +685,7 @@ class FinancialStorageService {
     this.saveState(s)
   }
 
-  public atualizarItemCartao(
-    mesId: string,
-    itemId: string,
-    dados: Partial<DespesaCartao>,
-  ): void {
+  public atualizarItemCartao(mesId: string, itemId: string, dados: Partial<DespesaCartao>): void {
     const s = this.getState()
     const mes = s.meses.find((m) => m.id === mesId)
     if (!mes) return
@@ -563,27 +718,13 @@ class FinancialStorageService {
     this.saveState(s)
   }
 
-  public exportarBackup(): void {
-    const state = this.getState()
-    const json = JSON.stringify(state, null, 2)
-    const blob = new Blob([json], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    const dataFormatada = new Date().toISOString().split('T')[0]
-    a.href = url
-    a.download = `despesas_backup_${dataFormatada}.json`
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    URL.revokeObjectURL(url)
-  }
-
   public importarBackupJson(jsonString: string): boolean {
     try {
       const parsed = JSON.parse(jsonString) as FinancialState
       if (!parsed || !Array.isArray(parsed.meses) || !Array.isArray(parsed.contasBancarias)) {
         throw new Error('Formato de dados inválido')
       }
+      parsed.despesasFixas ??= []
       this.saveState(parsed)
       return true
     } catch (e) {

@@ -5,7 +5,7 @@ set -euo pipefail
 cd /workspace
 
 echo ">> Instalando dependências"
-yarn install --frozen-lockfile
+sh ./tools/install-deps-if-needed.sh
 
 echo ">> Build do Vite"
 yarn build

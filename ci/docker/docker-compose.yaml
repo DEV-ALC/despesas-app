@@ -10,12 +10,13 @@ services:
     image: despesas-app/node:26.13.0
     user: *host-user
     working_dir: /workspace
-    command: sh -c "yarn install --frozen-lockfile && yarn dev"
+    command: sh -c "sh ./tools/install-deps-if-needed.sh && yarn dev"
     ports:
       - '5173:5173'
     volumes:
       - ../..:/workspace
       - app_node_modules:/workspace/node_modules
+      - yarn_cache:/tmp/home/.yarn-cache
 
   android-builder:
     profiles: ['build']
@@ -27,10 +28,12 @@ services:
     volumes:
       - ../..:/workspace
       - app_node_modules:/workspace/node_modules
+      - yarn_cache:/tmp/home/.yarn-cache
       - gradle_cache:/cache/gradle
       - android_sdk:/opt/android-sdk
 
 volumes:
   app_node_modules:
+  yarn_cache:
   gradle_cache:
   android_sdk:

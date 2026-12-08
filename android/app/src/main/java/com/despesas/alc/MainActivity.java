@@ -1,4 +1,4 @@
-package com.despesas.app;
+package com.despesas.alc;
 
 import com.getcapacitor.BridgeActivity;
 

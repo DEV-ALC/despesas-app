@@ -1,12 +1,21 @@
 import React, { useState } from 'react'
+import { useNavigate } from 'react-router'
 
-import { DespesaMes } from '@/shared/models/financial.model'
+import EmptyMonthState from '@/shared/components/empty-month-state'
+import { AppRoutePath } from '@/shared/enums/routes.enum'
+import { DespesaMes, FinancialState, MesFinanceiro } from '@/shared/models/financial.model'
 import { financialStorage } from '@/shared/services/financial-storage.service'
-import { formatarMoeda } from '@/shared/utils/currency.utils'
+import {
+  converterValorMonetario,
+  formatarMoeda,
+  formatarValorMonetarioInput,
+  mascararValorMonetario,
+} from '@/shared/utils/currency.utils'
 import AddCircleOutlinedIcon from '@mui/icons-material/AddCircleOutlined'
 import CheckCircleOutlineOutlinedIcon from '@mui/icons-material/CheckCircleOutlineOutlined'
 import DeleteOutlineOutlinedIcon from '@mui/icons-material/DeleteOutlineOutlined'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
+import EventRepeatOutlinedIcon from '@mui/icons-material/EventRepeatOutlined'
 import RadioButtonUncheckedOutlinedIcon from '@mui/icons-material/RadioButtonUncheckedOutlined'
 import ShoppingBagOutlinedIcon from '@mui/icons-material/ShoppingBagOutlined'
 import UndoOutlinedIcon from '@mui/icons-material/UndoOutlined'
@@ -40,11 +49,68 @@ import {
 } from '@mui/material'
 
 export const DespesasPage: React.FC = () => {
+  const navigate = useNavigate()
+  const [, setTick] = useState(0)
+  const state = financialStorage.getState()
+  const mesAtual = financialStorage.getMesSelecionado()
+
+  if (!mesAtual) {
+    return (
+      <>
+        <Box sx={{ p: { xs: 2, sm: 3 }, pb: 0, maxWidth: 800, mx: 'auto', textAlign: 'right' }}>
+          <Button
+            variant="outlined"
+            startIcon={<EventRepeatOutlinedIcon />}
+            onClick={() => void navigate(AppRoutePath.DESPESAS_FIXAS)}
+          >
+            Cadastro de despesas fixas
+          </Button>
+        </Box>
+        <EmptyMonthState
+          title="Nenhum mês aberto"
+          description="Crie um mês para acompanhar as despesas fixas cadastradas e os gastos do dia a dia."
+        />
+      </>
+    )
+  }
+
+  return (
+    <>
+      <Box
+        sx={{
+          px: { xs: 2, sm: 3 },
+          pt: { xs: 1, sm: 1.5 },
+          pb: 0,
+          maxWidth: 800,
+          mx: 'auto',
+          textAlign: 'right',
+        }}
+      >
+        <Button
+          variant="outlined"
+          startIcon={<EventRepeatOutlinedIcon />}
+          onClick={() => void navigate(AppRoutePath.DESPESAS_FIXAS)}
+        >
+          Cadastro de despesas fixas
+        </Button>
+      </Box>
+      <DespesasContent
+        state={state}
+        mesAtual={mesAtual}
+        onMonthChange={() => setTick((tick) => tick + 1)}
+      />
+    </>
+  )
+}
+
+const DespesasContent: React.FC<{
+  state: FinancialState
+  mesAtual: MesFinanceiro
+  onMonthChange: () => void
+}> = ({ state, mesAtual, onMonthChange }) => {
   const [, setTick] = useState(0)
   const refresh = () => setTick((t) => t + 1)
 
-  const state = financialStorage.getState()
-  const mesAtual = financialStorage.getMesSelecionado()
   const resumo = financialStorage.calcularResumo(mesAtual)
 
   const [tabIndex, setTabIndex] = useState(0)
@@ -71,8 +137,8 @@ export const DespesasPage: React.FC = () => {
   const [valorGasto, setValorGasto] = useState('')
 
   const handleSalvarConta = () => {
-    const v = parseFloat(valorConta.replace(',', '.'))
-    if (!descricaoConta.trim() || isNaN(v) || v <= 0) return
+    const v = converterValorMonetario(valorConta)
+    if (!descricaoConta.trim() || !Number.isFinite(v) || v <= 0) return
 
     financialStorage.adicionarConta(mesAtual.id, {
       descricao: descricaoConta.trim(),
@@ -90,14 +156,14 @@ export const DespesasPage: React.FC = () => {
   const handleAbrirEditarConta = (conta: DespesaMes) => {
     setContaEditando(conta)
     setEditDescricaoConta(conta.descricao)
-    setEditValorConta(conta.valor.toString())
+    setEditValorConta(formatarValorMonetarioInput(conta.valor))
     setEditCategoriaConta(conta.categoria || 'moradia')
   }
 
   const handleSalvarEdicaoConta = () => {
     if (!contaEditando) return
-    const v = parseFloat(editValorConta.replace(',', '.'))
-    if (!editDescricaoConta.trim() || isNaN(v) || v < 0) return
+    const v = converterValorMonetario(editValorConta)
+    if (!editDescricaoConta.trim() || !Number.isFinite(v) || v < 0) return
 
     financialStorage.atualizarConta(mesAtual.id, contaEditando.id, {
       descricao: editDescricaoConta,
@@ -109,8 +175,8 @@ export const DespesasPage: React.FC = () => {
   }
 
   const handleSalvarValorTotalDiaDia = () => {
-    const v = parseFloat(valorTotalDiaDia.replace(',', '.'))
-    if (isNaN(v) || v < 0) return
+    const v = converterValorMonetario(valorTotalDiaDia)
+    if (!Number.isFinite(v) || v < 0) return
 
     financialStorage.definirValorDiaADia(mesAtual.id, v)
     setOpenValorTotalDiaDia(false)
@@ -119,8 +185,8 @@ export const DespesasPage: React.FC = () => {
   }
 
   const handleSalvarGastoDiaDia = () => {
-    const v = parseFloat(valorGasto.replace(',', '.'))
-    if (!descricaoGasto.trim() || isNaN(v) || v <= 0) return
+    const v = converterValorMonetario(valorGasto)
+    if (!descricaoGasto.trim() || !Number.isFinite(v) || v <= 0) return
 
     financialStorage.adicionarGastoDiaADia(mesAtual.id, {
       descricao: descricaoGasto.trim(),
@@ -135,20 +201,49 @@ export const DespesasPage: React.FC = () => {
 
   const contasAPagar = mesAtual.contas.filter((c) => !c.paga)
   const contasPagas = mesAtual.contas.filter((c) => c.paga)
+  const valorContaNumerico = converterValorMonetario(valorConta)
+  const contaValida =
+    Boolean(descricaoConta.trim()) && Number.isFinite(valorContaNumerico) && valorContaNumerico > 0
+  const editValorNumerico = converterValorMonetario(editValorConta)
+  const edicaoContaValida =
+    Boolean(editDescricaoConta.trim()) &&
+    Number.isFinite(editValorNumerico) &&
+    editValorNumerico >= 0
+  const totalDiaDiaNumerico = converterValorMonetario(valorTotalDiaDia)
+  const totalDiaDiaValido = Number.isFinite(totalDiaDiaNumerico) && totalDiaDiaNumerico >= 0
+  const valorGastoNumerico = converterValorMonetario(valorGasto)
+  const gastoDiaDiaValido =
+    Boolean(descricaoGasto.trim()) && Number.isFinite(valorGastoNumerico) && valorGastoNumerico > 0
 
   return (
-    <Box sx={{ p: { xs: 2, sm: 3 }, maxWidth: 800, mx: 'auto' }}>
+    <Box
+      sx={{
+        px: { xs: 2, sm: 3 },
+        pt: { xs: 1, sm: 1.5 },
+        pb: { xs: 2, sm: 3 },
+        maxWidth: 800,
+        mx: 'auto',
+      }}
+    >
       {/* Seletor de Mês */}
       <Box
         sx={{
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          gap: 2,
+          gap: { xs: 0.75, sm: 1.5 },
           mb: 2.5,
+          flexWrap: 'nowrap',
         }}
       >
-        <FormControl size="small" sx={{ minWidth: 180 }}>
+        <FormControl
+          size="small"
+          sx={{
+            width: { xs: 135, sm: 165 },
+            flex: '0 1 auto',
+            minWidth: { xs: 115, sm: 145 },
+          }}
+        >
           <InputLabel id="select-mes-label">Mês Selecionado</InputLabel>
           <Select
             labelId="select-mes-label"
@@ -156,7 +251,7 @@ export const DespesasPage: React.FC = () => {
             label="Mês Selecionado"
             onChange={(e) => {
               financialStorage.setMesSelecionado(e.target.value)
-              refresh()
+              onMonthChange()
             }}
           >
             {state.meses.map((m) => (
@@ -173,7 +268,7 @@ export const DespesasPage: React.FC = () => {
           startIcon={<AddCircleOutlinedIcon />}
           onClick={() => setOpenConta(true)}
         >
-          Nova Conta
+          Despesa avulsa do mês
         </Button>
       </Box>
 
@@ -462,7 +557,7 @@ export const DespesasPage: React.FC = () => {
                         c.origem === 'dia_a_dia' || c.descricao.toLowerCase().includes('dia a dia'),
                     )
                     setValorTotalDiaDia(
-                      (cDia?.valor || (resumo.gastoDiaADiaAtual > 0 ? resumo.gastoDiaADiaAtual : '')).toString(),
+                      formatarValorMonetarioInput(cDia?.valor || resumo.gastoDiaADiaAtual || 0),
                     )
                     setOpenValorTotalDiaDia(true)
                   }}
@@ -511,7 +606,7 @@ export const DespesasPage: React.FC = () => {
                       c.origem === 'dia_a_dia' || c.descricao.toLowerCase().includes('dia a dia'),
                   )
                   setValorTotalDiaDia(
-                    (cDia?.valor || (resumo.gastoDiaADiaAtual > 0 ? resumo.gastoDiaADiaAtual : '')).toString(),
+                    formatarValorMonetarioInput(cDia?.valor || resumo.gastoDiaADiaAtual || 0),
                   )
                   setOpenValorTotalDiaDia(true)
                 }}
@@ -584,13 +679,19 @@ export const DespesasPage: React.FC = () => {
               label="Descrição da conta"
               value={editDescricaoConta}
               onChange={(e) => setEditDescricaoConta(e.target.value)}
+              required
+              slotProps={{ htmlInput: { maxLength: 100 } }}
               fullWidth
               autoFocus
             />
             <TextField
               label="Valor (R$)"
               value={editValorConta}
-              onChange={(e) => setEditValorConta(e.target.value)}
+              onChange={(e) => setEditValorConta(mascararValorMonetario(e.target.value))}
+              required
+              error={!edicaoContaValida}
+              helperText="Informe um valor igual ou maior que R$ 0,00."
+              slotProps={{ htmlInput: { inputMode: 'decimal' } }}
               fullWidth
             />
             <FormControl fullWidth>
@@ -613,7 +714,11 @@ export const DespesasPage: React.FC = () => {
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={() => setContaEditando(null)}>Cancelar</Button>
-          <Button variant="contained" onClick={handleSalvarEdicaoConta}>
+          <Button
+            variant="contained"
+            onClick={handleSalvarEdicaoConta}
+            disabled={!edicaoContaValida}
+          >
             Salvar Alterações
           </Button>
         </DialogActions>
@@ -635,22 +740,30 @@ export const DespesasPage: React.FC = () => {
             label="Valor Total (R$)"
             placeholder="Ex: 1500,00 ou 2000"
             value={valorTotalDiaDia}
-            onChange={(e) => setValorTotalDiaDia(e.target.value)}
+            onChange={(e) => setValorTotalDiaDia(mascararValorMonetario(e.target.value))}
+            required
+            error={!totalDiaDiaValido}
+            helperText="Informe um valor não negativo."
+            slotProps={{ htmlInput: { inputMode: 'decimal' } }}
             fullWidth
             autoFocus
           />
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={() => setOpenValorTotalDiaDia(false)}>Cancelar</Button>
-          <Button variant="contained" onClick={handleSalvarValorTotalDiaDia}>
+          <Button
+            variant="contained"
+            onClick={handleSalvarValorTotalDiaDia}
+            disabled={!totalDiaDiaValido}
+          >
             Salvar Valor
           </Button>
         </DialogActions>
       </Dialog>
 
-      {/* Diálogo Nova Conta */}
+      {/* Diálogo de despesa avulsa do mês */}
       <Dialog open={openConta} onClose={() => setOpenConta(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>Adicionar Conta</DialogTitle>
+        <DialogTitle>Despesa avulsa deste mês</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
             <TextField
@@ -658,6 +771,8 @@ export const DespesasPage: React.FC = () => {
               placeholder="Ex: Luz, Água, Aluguel"
               value={descricaoConta}
               onChange={(e) => setDescricaoConta(e.target.value)}
+              required
+              slotProps={{ htmlInput: { maxLength: 100 } }}
               fullWidth
               autoFocus
             />
@@ -665,7 +780,11 @@ export const DespesasPage: React.FC = () => {
               label="Valor (R$)"
               placeholder="Ex: 240,00"
               value={valorConta}
-              onChange={(e) => setValorConta(e.target.value)}
+              onChange={(e) => setValorConta(mascararValorMonetario(e.target.value))}
+              required
+              error={!Number.isFinite(valorContaNumerico) || valorContaNumerico <= 0}
+              helperText="Informe um valor maior que R$ 0,00."
+              slotProps={{ htmlInput: { inputMode: 'decimal' } }}
               fullWidth
             />
             <FormControl fullWidth>
@@ -687,7 +806,7 @@ export const DespesasPage: React.FC = () => {
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={() => setOpenConta(false)}>Cancelar</Button>
-          <Button variant="contained" onClick={handleSalvarConta}>
+          <Button variant="contained" onClick={handleSalvarConta} disabled={!contaValida}>
             Salvar
           </Button>
         </DialogActions>
@@ -708,6 +827,8 @@ export const DespesasPage: React.FC = () => {
               placeholder="Ex: Almoço, Farmácia, Combustível"
               value={descricaoGasto}
               onChange={(e) => setDescricaoGasto(e.target.value)}
+              required
+              slotProps={{ htmlInput: { maxLength: 100 } }}
               fullWidth
               autoFocus
             />
@@ -715,14 +836,22 @@ export const DespesasPage: React.FC = () => {
               label="Valor (R$)"
               placeholder="Ex: 55,00"
               value={valorGasto}
-              onChange={(e) => setValorGasto(e.target.value)}
+              onChange={(e) => setValorGasto(mascararValorMonetario(e.target.value))}
+              required
+              error={!Number.isFinite(valorGastoNumerico) || valorGastoNumerico <= 0}
+              helperText="Informe um valor maior que R$ 0,00."
+              slotProps={{ htmlInput: { inputMode: 'decimal' } }}
               fullWidth
             />
           </Stack>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={() => setOpenGastoDiaDia(false)}>Cancelar</Button>
-          <Button variant="contained" onClick={handleSalvarGastoDiaDia}>
+          <Button
+            variant="contained"
+            onClick={handleSalvarGastoDiaDia}
+            disabled={!gastoDiaDiaValido}
+          >
             Salvar
           </Button>
         </DialogActions>

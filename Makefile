@@ -17,7 +17,7 @@ apk:
 
 .PHONY: dev
 dev:
-	$(COMPOSE) up -d --build app
+	$(COMPOSE) up --build app
 
 .PHONY: down
 down:

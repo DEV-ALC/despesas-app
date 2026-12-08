@@ -1,8 +1,14 @@
 import React, { useState } from 'react'
 
-import { DespesaCartao } from '@/shared/models/financial.model'
+import EmptyMonthState from '@/shared/components/empty-month-state'
+import { DespesaCartao, FinancialState, MesFinanceiro } from '@/shared/models/financial.model'
 import { financialStorage } from '@/shared/services/financial-storage.service'
-import { formatarMoeda } from '@/shared/utils/currency.utils'
+import {
+  converterValorMonetario,
+  formatarMoeda,
+  formatarValorMonetarioInput,
+  mascararValorMonetario,
+} from '@/shared/utils/currency.utils'
 import AddCircleOutlinedIcon from '@mui/icons-material/AddCircleOutlined'
 import CreditCardOutlinedIcon from '@mui/icons-material/CreditCardOutlined'
 import DeleteOutlineOutlinedIcon from '@mui/icons-material/DeleteOutlineOutlined'
@@ -42,10 +48,35 @@ import {
 
 export const CartaoPage: React.FC = () => {
   const [, setTick] = useState(0)
-  const refresh = () => setTick((t) => t + 1)
-
   const state = financialStorage.getState()
   const mesAtual = financialStorage.getMesSelecionado()
+
+  if (!mesAtual) {
+    return (
+      <EmptyMonthState
+        title="Nenhum mês aberto"
+        description="Crie um mês para cadastrar compras do cartão, recorrências e parcelas."
+      />
+    )
+  }
+
+  return (
+    <CartaoContent
+      state={state}
+      mesAtual={mesAtual}
+      onMonthChange={() => setTick((tick) => tick + 1)}
+    />
+  )
+}
+
+const CartaoContent: React.FC<{
+  state: FinancialState
+  mesAtual: MesFinanceiro
+  onMonthChange: () => void
+}> = ({ state, mesAtual, onMonthChange }) => {
+  const [, setTick] = useState(0)
+  const refresh = () => setTick((t) => t + 1)
+
   const resumo = financialStorage.calcularResumo(mesAtual)
 
   const [openNovoItem, setOpenNovoItem] = useState(false)
@@ -64,18 +95,52 @@ export const CartaoPage: React.FC = () => {
   const [editParcelaAtual, setEditParcelaAtual] = useState('1')
   const [editTotalParcelas, setEditTotalParcelas] = useState('10')
   const [editDesconsiderar, setEditDesconsiderar] = useState(false)
+  const valorNovoNumerico = converterValorMonetario(valor)
+  const parcelasNovasValidas =
+    tipo === 'recorrente' ||
+    (Number.isInteger(Number(parcelaAtual)) &&
+      Number.isInteger(Number(totalParcelas)) &&
+      Number(parcelaAtual) >= 1 &&
+      Number(parcelaAtual) <= Number(totalParcelas) &&
+      Number(totalParcelas) <= 99)
+  const novoItemValido =
+    Boolean(descricao.trim()) &&
+    Number.isFinite(valorNovoNumerico) &&
+    valorNovoNumerico > 0 &&
+    parcelasNovasValidas
+  const editValorNumerico = converterValorMonetario(editValor)
+  const parcelasEditadasValidas =
+    editTipo === 'recorrente' ||
+    (Number.isInteger(Number(editParcelaAtual)) &&
+      Number.isInteger(Number(editTotalParcelas)) &&
+      Number(editParcelaAtual) >= 1 &&
+      Number(editParcelaAtual) <= Number(editTotalParcelas) &&
+      Number(editTotalParcelas) <= 99)
+  const edicaoItemValida =
+    Boolean(editDescricao.trim()) &&
+    Number.isFinite(editValorNumerico) &&
+    editValorNumerico > 0 &&
+    parcelasEditadasValidas
 
   const handleSalvarItem = () => {
-    const v = parseFloat(valor.replace(',', '.'))
-    if (!descricao.trim() || isNaN(v) || v <= 0) return
+    const v = converterValorMonetario(valor)
+    if (!descricao.trim() || !Number.isFinite(v) || v <= 0) return
 
     let parcelaTexto = 'Recorrente'
     let pAtual: number | undefined = undefined
     let pTotal: number | undefined = undefined
 
     if (tipo === 'parcelado') {
-      pAtual = parseInt(parcelaAtual, 10) || 1
-      pTotal = parseInt(totalParcelas, 10) || 1
+      pAtual = Number(parcelaAtual)
+      pTotal = Number(totalParcelas)
+      if (
+        !Number.isInteger(pAtual) ||
+        !Number.isInteger(pTotal) ||
+        pAtual < 1 ||
+        pAtual > pTotal ||
+        pTotal > 99
+      )
+        return
       const padAtual = String(pAtual).padStart(2, '0')
       const padTotal = String(pTotal).padStart(2, '0')
       parcelaTexto = `${padAtual}/${padTotal}`
@@ -101,7 +166,7 @@ export const CartaoPage: React.FC = () => {
   const handleAbrirEditarItem = (item: DespesaCartao) => {
     setItemEditando(item)
     setEditDescricao(item.descricao)
-    setEditValor(item.valor.toString())
+    setEditValor(formatarValorMonetarioInput(item.valor))
     setEditTipo(item.tipo)
     setEditParcelaAtual((item.parcelaAtual || 1).toString())
     setEditTotalParcelas((item.totalParcelas || 1).toString())
@@ -110,16 +175,24 @@ export const CartaoPage: React.FC = () => {
 
   const handleSalvarEdicaoItem = () => {
     if (!itemEditando) return
-    const v = parseFloat(editValor.replace(',', '.'))
-    if (!editDescricao.trim() || isNaN(v) || v <= 0) return
+    const v = converterValorMonetario(editValor)
+    if (!editDescricao.trim() || !Number.isFinite(v) || v <= 0) return
 
     let parcelaTexto = 'Recorrente'
     let pAtual: number | undefined = undefined
     let pTotal: number | undefined = undefined
 
     if (editTipo === 'parcelado') {
-      pAtual = parseInt(editParcelaAtual, 10) || 1
-      pTotal = parseInt(editTotalParcelas, 10) || 1
+      pAtual = Number(editParcelaAtual)
+      pTotal = Number(editTotalParcelas)
+      if (
+        !Number.isInteger(pAtual) ||
+        !Number.isInteger(pTotal) ||
+        pAtual < 1 ||
+        pAtual > pTotal ||
+        pTotal > 99
+      )
+        return
       const padAtual = String(pAtual).padStart(2, '0')
       const padTotal = String(pTotal).padStart(2, '0')
       parcelaTexto = `${padAtual}/${padTotal}`
@@ -162,7 +235,7 @@ export const CartaoPage: React.FC = () => {
             label="Mês Selecionado"
             onChange={(e) => {
               financialStorage.setMesSelecionado(e.target.value)
-              refresh()
+              onMonthChange()
             }}
           >
             {state.meses.map((m) => (
@@ -272,12 +345,7 @@ export const CartaoPage: React.FC = () => {
                     }
                     secondary={
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}>
-                        <Chip
-                          label="Recorrente"
-                          size="small"
-                          color="default"
-                          variant="outlined"
-                        />
+                        <Chip label="Recorrente" size="small" color="default" variant="outlined" />
                         <Tooltip
                           title={
                             item.desconsiderar
@@ -500,6 +568,9 @@ export const CartaoPage: React.FC = () => {
               placeholder="Ex: Celular, Seguro, Spotify"
               value={descricao}
               onChange={(e) => setDescricao(e.target.value)}
+              error={!descricao.trim()}
+              required
+              slotProps={{ htmlInput: { maxLength: 100 } }}
               fullWidth
               autoFocus
             />
@@ -507,7 +578,11 @@ export const CartaoPage: React.FC = () => {
               label="Valor da parcela ou mensalidade (R$)"
               placeholder="Ex: 79,50"
               value={valor}
-              onChange={(e) => setValor(e.target.value)}
+              onChange={(e) => setValor(mascararValorMonetario(e.target.value))}
+              required
+              error={!Number.isFinite(valorNovoNumerico) || valorNovoNumerico <= 0}
+              helperText="Informe um valor maior que R$ 0,00."
+              slotProps={{ htmlInput: { inputMode: 'decimal' } }}
               fullWidth
             />
 
@@ -532,6 +607,13 @@ export const CartaoPage: React.FC = () => {
                   type="number"
                   value={parcelaAtual}
                   onChange={(e) => setParcelaAtual(e.target.value)}
+                  error={
+                    !Number.isInteger(Number(parcelaAtual)) ||
+                    Number(parcelaAtual) < 1 ||
+                    Number(parcelaAtual) > Number(totalParcelas)
+                  }
+                  helperText="A parcela atual deve estar entre 1 e o total."
+                  slotProps={{ htmlInput: { min: 1, max: 99, step: 1 } }}
                   fullWidth
                 />
                 <TextField
@@ -539,6 +621,13 @@ export const CartaoPage: React.FC = () => {
                   type="number"
                   value={totalParcelas}
                   onChange={(e) => setTotalParcelas(e.target.value)}
+                  error={
+                    !Number.isInteger(Number(totalParcelas)) ||
+                    Number(totalParcelas) < Number(parcelaAtual) ||
+                    Number(totalParcelas) > 99
+                  }
+                  helperText="Informe o total de parcelas (máximo 99)."
+                  slotProps={{ htmlInput: { min: 1, max: 99, step: 1 } }}
                   fullWidth
                 />
               </Box>
@@ -567,7 +656,7 @@ export const CartaoPage: React.FC = () => {
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={() => setOpenNovoItem(false)}>Cancelar</Button>
-          <Button variant="contained" onClick={handleSalvarItem}>
+          <Button variant="contained" onClick={handleSalvarItem} disabled={!novoItemValido}>
             Salvar
           </Button>
         </DialogActions>
@@ -587,13 +676,20 @@ export const CartaoPage: React.FC = () => {
               label="Descrição"
               value={editDescricao}
               onChange={(e) => setEditDescricao(e.target.value)}
+              required
+              error={!editDescricao.trim()}
+              slotProps={{ htmlInput: { maxLength: 100 } }}
               fullWidth
               autoFocus
             />
             <TextField
               label="Valor (R$)"
               value={editValor}
-              onChange={(e) => setEditValor(e.target.value)}
+              onChange={(e) => setEditValor(mascararValorMonetario(e.target.value))}
+              required
+              error={!Number.isFinite(editValorNumerico) || editValorNumerico <= 0}
+              helperText="Informe um valor maior que R$ 0,00."
+              slotProps={{ htmlInput: { inputMode: 'decimal' } }}
               fullWidth
             />
 
@@ -618,6 +714,13 @@ export const CartaoPage: React.FC = () => {
                   type="number"
                   value={editParcelaAtual}
                   onChange={(e) => setEditParcelaAtual(e.target.value)}
+                  error={
+                    !Number.isInteger(Number(editParcelaAtual)) ||
+                    Number(editParcelaAtual) < 1 ||
+                    Number(editParcelaAtual) > Number(editTotalParcelas)
+                  }
+                  helperText="A parcela atual deve estar entre 1 e o total."
+                  slotProps={{ htmlInput: { min: 1, max: 99, step: 1 } }}
                   fullWidth
                 />
                 <TextField
@@ -625,6 +728,13 @@ export const CartaoPage: React.FC = () => {
                   type="number"
                   value={editTotalParcelas}
                   onChange={(e) => setEditTotalParcelas(e.target.value)}
+                  error={
+                    !Number.isInteger(Number(editTotalParcelas)) ||
+                    Number(editTotalParcelas) < Number(editParcelaAtual) ||
+                    Number(editTotalParcelas) > 99
+                  }
+                  helperText="Informe o total de parcelas (máximo 99)."
+                  slotProps={{ htmlInput: { min: 1, max: 99, step: 1 } }}
                   fullWidth
                 />
               </Box>
@@ -653,7 +763,7 @@ export const CartaoPage: React.FC = () => {
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={() => setItemEditando(null)}>Cancelar</Button>
-          <Button variant="contained" onClick={handleSalvarEdicaoItem}>
+          <Button variant="contained" onClick={handleSalvarEdicaoItem} disabled={!edicaoItemValida}>
             Salvar Alterações
           </Button>
         </DialogActions>
