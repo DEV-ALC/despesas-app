@@ -398,15 +398,17 @@ function LoginScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
               </Button>
             </Box>
 
-            <Button
-              component={Link}
-              to={AppRoutePath.DOWNLOAD}
-              variant="text"
-              startIcon={<AndroidOutlinedIcon />}
-              sx={{ alignSelf: 'center', textTransform: 'none' }}
-            >
-              Baixar o aplicativo Android
-            </Button>
+            {!Capacitor.isNativePlatform() && (
+              <Button
+                component={Link}
+                to={AppRoutePath.DOWNLOAD}
+                variant="text"
+                startIcon={<AndroidOutlinedIcon />}
+                sx={{ alignSelf: 'center', textTransform: 'none' }}
+              >
+                Baixar o aplicativo Android
+              </Button>
+            )}
           </Stack>
         </Box>
       </Paper>
@@ -565,7 +567,7 @@ export default function Providers({ children }: { children: ReactNode }) {
 
   return (
     <MuiThemeProvider>
-      {location.pathname === AppRoutePath.DOWNLOAD ? (
+      {!Capacitor.isNativePlatform() && location.pathname === AppRoutePath.DOWNLOAD ? (
         children
       ) : bloqueioMensagem ? (
         <Box
@@ -653,15 +655,17 @@ export default function Providers({ children }: { children: ReactNode }) {
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2.5 }}>
           <Button onClick={dismissUpdate}>Agora não</Button>
-          <Button
-            variant="contained"
-            onClick={() => {
-              dismissUpdate()
-              void navigate(AppRoutePath.DOWNLOAD)
-            }}
-          >
-            Ver atualização
-          </Button>
+          {!Capacitor.isNativePlatform() && (
+            <Button
+              variant="contained"
+              onClick={() => {
+                dismissUpdate()
+                void navigate(AppRoutePath.DOWNLOAD)
+              }}
+            >
+              Ver atualização
+            </Button>
+          )}
         </DialogActions>
       </Dialog>
     </MuiThemeProvider>

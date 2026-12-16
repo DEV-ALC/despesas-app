@@ -47,10 +47,10 @@ export default function ProjectionTable() {
             <TableRow sx={{ bgcolor: 'grey.100' }}>
               <TableCell sx={{ fontWeight: 700 }}>Mês</TableCell>
               <TableCell align="right" sx={{ fontWeight: 700 }}>
-                Salário do Mês
+                Salário
               </TableCell>
               <TableCell align="right" sx={{ fontWeight: 700 }}>
-                Despesas mês
+                Despesas
               </TableCell>
               <TableCell align="right" sx={{ fontWeight: 700 }}>
                 Fechamento Previsto
@@ -80,7 +80,7 @@ export default function ProjectionTable() {
                       sx={{ bgcolor: selecionado ? 'rgba(29, 64, 90, 0.08)' : 'inherit' }}
                     >
                       <TableCell sx={{ fontWeight: selecionado ? 700 : 500 }}>
-                        {mes.label} {selecionado && '⭐'}
+                        {mes.label.split('/')[0]} {selecionado && '⭐'}
                       </TableCell>
                       <TableCell align="right">{formatarMoeda(resumo.salarioPeriodo)}</TableCell>
                       <TableCell align="right">{formatarMoeda(resumo.totalPagasAPagar)}</TableCell>

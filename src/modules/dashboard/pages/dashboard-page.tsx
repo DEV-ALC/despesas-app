@@ -293,13 +293,15 @@ const DashboardContent: React.FC<{
             <Box
               sx={{
                 display: 'flex',
+                flexWrap: 'nowrap',
                 justifyContent: 'space-between',
                 alignItems: 'center',
+                columnGap: { xs: 2, sm: 3 },
                 mb: 1,
               }}
             >
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <ShoppingBagOutlinedIcon color="warning" />
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flex: 1, minWidth: 0 }}>
+                <ShoppingBagOutlinedIcon color="warning" sx={{ flexShrink: 0 }} />
                 <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
                   Gastos do Dia a Dia ({mesAtual.label})
                 </Typography>
@@ -309,8 +311,9 @@ const DashboardContent: React.FC<{
                 variant="outlined"
                 startIcon={<AddCircleOutlinedIcon />}
                 onClick={() => setOpenGastoDiaDia(true)}
+                sx={{ flexShrink: 0 }}
               >
-                Lançar Gasto
+                Lançar
               </Button>
             </Box>
 

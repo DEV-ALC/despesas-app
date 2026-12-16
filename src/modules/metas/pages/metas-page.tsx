@@ -9,6 +9,7 @@ import {
   formatarValorMonetarioInput,
   mascararValorMonetario,
 } from '@/shared/utils/currency.utils'
+import { Capacitor } from '@capacitor/core'
 import DownloadOutlinedIcon from '@mui/icons-material/DownloadOutlined'
 import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined'
 import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined'
@@ -83,15 +84,17 @@ export const MetasPage: React.FC = () => {
         </CardContent>
       </Card>
 
-      <Button
-        component={Link}
-        to={AppRoutePath.DOWNLOAD}
-        variant="outlined"
-        startIcon={<DownloadOutlinedIcon />}
-        sx={{ mb: 3, borderRadius: 2.5 }}
-      >
-        Baixar aplicativo Android
-      </Button>
+      {!Capacitor.isNativePlatform() && (
+        <Button
+          component={Link}
+          to={AppRoutePath.DOWNLOAD}
+          variant="outlined"
+          startIcon={<DownloadOutlinedIcon />}
+          sx={{ mb: 3, borderRadius: 2.5 }}
+        >
+          Baixar aplicativo Android
+        </Button>
+      )}
 
       {sucesso && (
         <Alert severity="success" sx={{ mb: 2.5 }}>

@@ -9,6 +9,7 @@ import DownloadOutlinedIcon from '@mui/icons-material/DownloadOutlined'
 import LanguageOutlinedIcon from '@mui/icons-material/LanguageOutlined'
 import OpenInNewOutlinedIcon from '@mui/icons-material/OpenInNewOutlined'
 import { Box, Button, Card, CardContent, Chip, Stack, Typography } from '@mui/material'
+import { alpha } from '@mui/material/styles'
 
 export default function DownloadPage() {
   return (
@@ -18,7 +19,11 @@ export default function DownloadPage() {
         display: 'grid',
         placeItems: 'center',
         p: { xs: 2, sm: 4 },
-        background: 'linear-gradient(145deg, #eff5f8 0%, #f7f9fa 55%, #eaf0f4 100%)',
+        bgcolor: 'background.default',
+        backgroundImage: (theme) =>
+          theme.palette.mode === 'dark'
+            ? `radial-gradient(ellipse at top left, ${alpha(theme.palette.primary.main, 0.2)} 0%, transparent 55%), linear-gradient(145deg, ${theme.palette.background.default} 0%, ${theme.palette.background.paper} 100%)`
+            : 'linear-gradient(145deg, #eff5f8 0%, #f7f9fa 55%, #eaf0f4 100%)',
       }}
     >
       <Box sx={{ width: '100%', maxWidth: 760 }}>
@@ -73,7 +78,7 @@ export default function DownloadPage() {
 
           <CardContent sx={{ p: { xs: 2.5, sm: 4 } }}>
             <Stack spacing={2}>
-              <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(29,64,90,0.14)' }}>
+              <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'divider' }}>
                 <CardContent sx={{ p: { xs: 2, sm: 2.5 } }}>
                   <Stack
                     direction={{ xs: 'column', sm: 'row' }}
@@ -108,7 +113,7 @@ export default function DownloadPage() {
                 </CardContent>
               </Card>
 
-              <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'rgba(29,64,90,0.14)' }}>
+              <Card variant="outlined" sx={{ borderRadius: 3, borderColor: 'divider' }}>
                 <CardContent sx={{ p: { xs: 2, sm: 2.5 } }}>
                   <Stack
                     direction={{ xs: 'column', sm: 'row' }}

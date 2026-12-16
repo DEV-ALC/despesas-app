@@ -10,11 +10,14 @@ import MetasRoute from '@/app/(app)/metas/page'
 import NotFoundRoute from '@/app/not-found/page'
 import DownloadPage from '@/modules/download/pages/download-page'
 import { AppRoutePath } from '@/shared/enums/routes.enum'
+import { Capacitor } from '@capacitor/core'
 
 export default function AppRouter() {
   return (
     <Routes>
-      <Route path={AppRoutePath.DOWNLOAD} element={<DownloadPage />} />
+      {!Capacitor.isNativePlatform() && (
+        <Route path={AppRoutePath.DOWNLOAD} element={<DownloadPage />} />
+      )}
       <Route path={AppRoutePath.LOGIN} element={<Navigate to={AppRoutePath.MENU} replace />} />
       <Route element={<PrivateLayout />}>
         <Route path={AppRoutePath.MENU} element={<MenuRoute />} />

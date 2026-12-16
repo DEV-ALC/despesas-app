@@ -116,8 +116,9 @@ const DespesasFixasPanel: React.FC = () => {
           <Box
             sx={{
               display: 'flex',
+              flexDirection: { xs: 'column', sm: 'row' },
               justifyContent: 'space-between',
-              alignItems: { xs: 'flex-start', sm: 'center' },
+              alignItems: { xs: 'stretch', sm: 'center' },
               gap: 1.5,
             }}
           >
@@ -137,6 +138,7 @@ const DespesasFixasPanel: React.FC = () => {
               size="small"
               startIcon={<AddCircleOutlinedIcon />}
               onClick={() => abrirCadastro()}
+              sx={{ width: { xs: '100%', sm: 'auto' } }}
             >
               Adicionar
             </Button>

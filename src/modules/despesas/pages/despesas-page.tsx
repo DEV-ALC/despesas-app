@@ -54,18 +54,26 @@ export const DespesasPage: React.FC = () => {
   const state = financialStorage.getState()
   const mesAtual = financialStorage.getMesSelecionado()
 
+  const botoesPrincipais = (
+    <Stack
+      direction={{ xs: 'column', sm: 'row' }}
+      spacing={1.5}
+      sx={{ p: { xs: 2, sm: 3 }, pb: 0, maxWidth: 800, mx: 'auto' }}
+    >
+      <Button
+        variant="outlined"
+        startIcon={<EventRepeatOutlinedIcon />}
+        onClick={() => void navigate(AppRoutePath.DESPESAS_FIXAS)}
+      >
+        Despesas fixas
+      </Button>
+    </Stack>
+  )
+
   if (!mesAtual) {
     return (
       <>
-        <Box sx={{ p: { xs: 2, sm: 3 }, pb: 0, maxWidth: 800, mx: 'auto', textAlign: 'right' }}>
-          <Button
-            variant="outlined"
-            startIcon={<EventRepeatOutlinedIcon />}
-            onClick={() => void navigate(AppRoutePath.DESPESAS_FIXAS)}
-          >
-            Cadastro de despesas fixas
-          </Button>
-        </Box>
+        {botoesPrincipais}
         <EmptyMonthState
           title="Nenhum mês aberto"
           description="Crie um mês para acompanhar as despesas fixas cadastradas e os gastos do dia a dia."
@@ -76,28 +84,11 @@ export const DespesasPage: React.FC = () => {
 
   return (
     <>
-      <Box
-        sx={{
-          px: { xs: 2, sm: 3 },
-          pt: { xs: 1, sm: 1.5 },
-          pb: 0,
-          maxWidth: 800,
-          mx: 'auto',
-          textAlign: 'right',
-        }}
-      >
-        <Button
-          variant="outlined"
-          startIcon={<EventRepeatOutlinedIcon />}
-          onClick={() => void navigate(AppRoutePath.DESPESAS_FIXAS)}
-        >
-          Cadastro de despesas fixas
-        </Button>
-      </Box>
       <DespesasContent
         state={state}
         mesAtual={mesAtual}
         onMonthChange={() => setTick((tick) => tick + 1)}
+        onOpenDespesasFixas={() => void navigate(AppRoutePath.DESPESAS_FIXAS)}
       />
     </>
   )
@@ -107,7 +98,8 @@ const DespesasContent: React.FC<{
   state: FinancialState
   mesAtual: MesFinanceiro
   onMonthChange: () => void
-}> = ({ state, mesAtual, onMonthChange }) => {
+  onOpenDespesasFixas: () => void
+}> = ({ state, mesAtual, onMonthChange, onOpenDespesasFixas }) => {
   const [, setTick] = useState(0)
   const refresh = () => setTick((t) => t + 1)
 
@@ -225,25 +217,53 @@ const DespesasContent: React.FC<{
         mx: 'auto',
       }}
     >
+      <Stack direction="row" spacing={1} sx={{ mb: 1.5 }}>
+        <Button
+          variant="outlined"
+          size="small"
+          startIcon={<EventRepeatOutlinedIcon />}
+          onClick={onOpenDespesasFixas}
+          sx={{
+            flex: 1,
+            minWidth: 0,
+            px: { xs: 0.5, sm: 2 },
+            fontSize: { xs: '0.7rem', sm: '0.875rem' },
+            whiteSpace: 'nowrap',
+            '& .MuiButton-startIcon': { mr: { xs: 0.5, sm: 1 } },
+          }}
+        >
+          Despesas fixas
+        </Button>
+        <Button
+          variant="contained"
+          size="small"
+          startIcon={<AddCircleOutlinedIcon />}
+          onClick={() => setOpenConta(true)}
+          sx={{
+            flex: 1,
+            minWidth: 0,
+            px: { xs: 0.5, sm: 2 },
+            fontSize: { xs: '0.7rem', sm: '0.875rem' },
+            whiteSpace: 'nowrap',
+            '& .MuiButton-startIcon': { mr: { xs: 0.5, sm: 1 } },
+          }}
+        >
+          Despesa avulsa
+        </Button>
+      </Stack>
+
       {/* Seletor de Mês */}
       <Box
         sx={{
           display: 'flex',
-          justifyContent: 'space-between',
+          justifyContent: 'flex-start',
           alignItems: 'center',
           gap: { xs: 0.75, sm: 1.5 },
           mb: 2.5,
           flexWrap: 'nowrap',
         }}
       >
-        <FormControl
-          size="small"
-          sx={{
-            width: { xs: 135, sm: 165 },
-            flex: '0 1 auto',
-            minWidth: { xs: 115, sm: 145 },
-          }}
-        >
+        <FormControl size="small" sx={{ minWidth: 180 }}>
           <InputLabel id="select-mes-label">Mês Selecionado</InputLabel>
           <Select
             labelId="select-mes-label"
@@ -261,15 +281,6 @@ const DespesasContent: React.FC<{
             ))}
           </Select>
         </FormControl>
-
-        <Button
-          variant="contained"
-          size="small"
-          startIcon={<AddCircleOutlinedIcon />}
-          onClick={() => setOpenConta(true)}
-        >
-          Despesa avulsa do mês
-        </Button>
       </Box>
 
       {/* Barra de Totais */}
