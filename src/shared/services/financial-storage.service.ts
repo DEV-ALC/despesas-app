@@ -279,7 +279,6 @@ class FinancialStorageService {
       : salarioPeriodo
     const saldoFinal = mesAtual ? saldoBase - totalAPagar : saldoBase - totalPagasAPagar
 
-    // Regra da planilha: Falta = Meta Poupança - Saldo Final
     const faltaPoupanca = mes.metaPoupanca - saldoFinal
 
     const totalCartao = mes.itensCartao
@@ -290,15 +289,12 @@ class FinancialStorageService {
       .filter((it) => !!it.desconsiderar)
       .reduce((acc, it) => acc + (it.valor || 0), 0)
 
-    // Gastos do dia a dia acumulados:
-    // Se houver lançamentos picados, soma eles; senão, usa o valor da conta "Dia a dia" do mês
     const somaItensDiaADia = mes.gastosDiaADia.reduce((acc, g) => acc + (g.valor || 0), 0)
     const contaDiaADia = mes.contas.find(
       (c) => c.origem === 'dia_a_dia' || c.descricao.toLowerCase().includes('dia a dia'),
     )
     const gastoDiaADiaAtual = somaItensDiaADia > 0 ? somaItensDiaADia : contaDiaADia?.valor || 0
 
-    // Restante da meta do dia a dia
     const saldoDiaADiaRestante = mes.metaDiaADia - gastoDiaADiaAtual
 
     return {
@@ -320,7 +316,6 @@ class FinancialStorageService {
   }
 
   public sincronizarContaComposicao(mes: MesFinanceiro): void {
-    // Sincroniza o total do cartão (desconsiderando os marcados) com a conta "Cartão" na lista de contas do mês
     const totalCartao = mes.itensCartao
       .filter((it) => !it.desconsiderar)
       .reduce((acc, it) => acc + (it.valor || 0), 0)
@@ -349,7 +344,6 @@ class FinancialStorageService {
       contaCartao.valor = 0
     }
 
-    // Sincroniza a conta do Dia a dia apenas se houver lançamentos individuais
     const totalDiaADia = mes.gastosDiaADia.reduce((acc, g) => acc + (g.valor || 0), 0)
     let contaDiaADia = mes.contas.find(
       (c) => c.origem === 'dia_a_dia' || c.descricao.toLowerCase().includes('dia a dia'),
@@ -544,7 +538,6 @@ class FinancialStorageService {
         .sort((mesA, mesB) => mesA.id.localeCompare(mesB.id))
         .at(-1)
 
-    // Progredir itens do cartão do mês anterior
     const novosItensCartao: DespesaCartao[] = []
     if (mesAnterior) {
       for (const item of mesAnterior.itensCartao) {

@@ -43,7 +43,6 @@ export const EntradasPage: React.FC = () => {
 
   const state = financialStorage.getState()
 
-  // O resumo anual acompanha o ano do mês selecionado.
   const anoResumo = financialStorage.getMesSelecionado()?.ano ?? new Date().getFullYear()
   const salariosDoAno = state.salarios.filter((salario) => {
     const periodo = /^(\d{1,2})\/(\d{4})$/.exec(String(salario.mesAno ?? '').trim())

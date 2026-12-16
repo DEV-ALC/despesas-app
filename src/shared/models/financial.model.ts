@@ -40,7 +40,7 @@ export interface DespesaCartao {
   tipo: 'recorrente' | 'parcelado'
   parcelaAtual?: number
   totalParcelas?: number
-  parcelaTexto: string // e.g. "05/24", "Recorrente", "3/6"
+  parcelaTexto: string
   cartao?: string
   desconsiderar?: boolean
 }
@@ -54,14 +54,14 @@ export interface GastoDiaADiaItem {
 }
 
 export interface MesFinanceiro {
-  id: string // e.g. "2026-11"
-  nome: string // e.g. "NOVEMBRO2026"
-  label: string // e.g. "Novembro/2026"
-  mes: number // 1-12
+  id: string
+  nome: string
+  label: string
+  mes: number
   ano: number
-  metaPoupanca: number // e.g. 10000
-  metaDiaADia: number // e.g. 1500
-  saldoAtualManual?: number // override if any
+  metaPoupanca: number
+  metaDiaADia: number
+  saldoAtualManual?: number
   contas: DespesaMes[]
   itensCartao: DespesaCartao[]
   gastosDiaADia: GastoDiaADiaItem[]
