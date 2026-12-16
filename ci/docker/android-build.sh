@@ -23,15 +23,8 @@ mkdir -p /workspace/output
 echo ">> Preparando certificado de debug persistente"
 mkdir -p "$HOME/.android"
 if [ ! -f /workspace/output/android-debug.keystore ]; then
-  keytool -genkeypair -v -noprompt \
-    -keystore /workspace/output/android-debug.keystore \
-    -storepass android \
-    -alias AndroidDebugKey \
-    -keypass android \
-    -keyalg RSA \
-    -keysize 2048 \
-    -validity 10000 \
-    -dname "CN=Android Debug,O=Android,C=US"
+  echo "ERRO: output/android-debug.keystore não encontrado. Restaure a keystore original correspondente a android-debug-sha1.txt; não gere outra chave." >&2
+  exit 1
 fi
 cp /workspace/output/android-debug.keystore "$HOME/.android/debug.keystore"
 

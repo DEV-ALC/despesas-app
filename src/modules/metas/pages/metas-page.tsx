@@ -1,5 +1,7 @@
 import React, { useState } from 'react'
+import { Link } from 'react-router'
 
+import { AppRoutePath } from '@/shared/enums/routes.enum'
 import { financialStorage } from '@/shared/services/financial-storage.service'
 import { firebaseAuth, sairDaConta } from '@/shared/services/firebase'
 import {
@@ -7,6 +9,7 @@ import {
   formatarValorMonetarioInput,
   mascararValorMonetario,
 } from '@/shared/utils/currency.utils'
+import DownloadOutlinedIcon from '@mui/icons-material/DownloadOutlined'
 import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined'
 import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined'
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined'
@@ -79,6 +82,16 @@ export const MetasPage: React.FC = () => {
           </Box>
         </CardContent>
       </Card>
+
+      <Button
+        component={Link}
+        to={AppRoutePath.DOWNLOAD}
+        variant="outlined"
+        startIcon={<DownloadOutlinedIcon />}
+        sx={{ mb: 3, borderRadius: 2.5 }}
+      >
+        Baixar aplicativo Android
+      </Button>
 
       {sucesso && (
         <Alert severity="success" sx={{ mb: 2.5 }}>

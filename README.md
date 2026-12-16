@@ -45,3 +45,10 @@ automaticamente: `src/app/router.tsx` aponta cada caminho para o `page.tsx` corr
 
 Node 26.13.0 (LTS), JDK 21, Android SDK 36, Capacitor 8.6, React 19.3, MUI 9.5, Vite 8.3,
 TypeScript 6.0.
+
+## Distribuição Android
+
+- A tela pública de download fica em `https://despesas.dev-alc.com.br/baixar`.
+- A versão instalada compara seu `versionCode` com `https://despesas.dev-alc.com.br/version.json`.
+- Para publicar, a skill `.agents/skills/subir-versao/SKILL.md` incrementa a versão, executa `make apk`, faz commit das alterações e publica `output/despesas-app-debug.apk` em GitHub Releases usando `gh`.
+- O build local reutiliza `output/android-debug.keystore`, cuja SHA-1 já está cadastrada no Firebase. O build para se a chave estiver ausente; não gere outra. Esta publicação não exige Actions Variables nem Secrets.

@@ -3,15 +3,20 @@ import '@fontsource/public-sans/400.css'
 import '@fontsource/public-sans/500.css'
 import '@fontsource/public-sans/700.css'
 
-import { FormEvent, ReactNode, useEffect, useState } from 'react'
+import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router'
 
 import { useThemeMode } from '@/shared/components/providers/theme-mode-context'
 import { MuiThemeProvider } from '@/shared/components/providers/theme-provider'
+import { APP_VERSION_URL } from '@/shared/consts/distribution.const'
+import { AppRoutePath } from '@/shared/enums/routes.enum'
+import { androidAppVersion } from '@/shared/services/android-app-version.service'
 import { financialStorage } from '@/shared/services/financial-storage.service'
 import { firebaseAuth } from '@/shared/services/firebase'
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication'
 import { Capacitor } from '@capacitor/core'
 import AccountBalanceWalletOutlinedIcon from '@mui/icons-material/AccountBalanceWalletOutlined'
+import AndroidOutlinedIcon from '@mui/icons-material/AndroidOutlined'
 import DarkModeOutlinedIcon from '@mui/icons-material/DarkModeOutlined'
 import LightModeOutlinedIcon from '@mui/icons-material/LightModeOutlined'
 import SyncOutlinedIcon from '@mui/icons-material/SyncOutlined'
@@ -24,6 +29,10 @@ import {
   Button,
   CircularProgress,
   Divider,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   IconButton,
   InputAdornment,
   Paper,
@@ -388,6 +397,16 @@ function LoginScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
                 {creatingAccount ? 'Entrar' : 'Criar conta'}
               </Button>
             </Box>
+
+            <Button
+              component={Link}
+              to={AppRoutePath.DOWNLOAD}
+              variant="text"
+              startIcon={<AndroidOutlinedIcon />}
+              sx={{ alignSelf: 'center', textTransform: 'none' }}
+            >
+              Baixar o aplicativo Android
+            </Button>
           </Stack>
         </Box>
       </Paper>
@@ -396,6 +415,8 @@ function LoginScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
 }
 
 export default function Providers({ children }: { children: ReactNode }) {
+  const location = useLocation()
+  const navigate = useNavigate()
   const [ready, setReady] = useState(false)
   const [signedIn, setSignedIn] = useState(false)
   const [loadingData, setLoadingData] = useState(true)
@@ -405,6 +426,69 @@ export default function Providers({ children }: { children: ReactNode }) {
   )
   const [syncError, setSyncError] = useState('')
   const [retrying, setRetrying] = useState(false)
+  const [updateAvailable, setUpdateAvailable] = useState<{
+    versionName: string
+    versionCode: number
+  } | null>(null)
+
+  const checkAppVersion = useCallback(async () => {
+    if (!Capacitor.isNativePlatform()) return
+
+    try {
+      const [installed, response] = await Promise.all([
+        androidAppVersion.getInfo(),
+        fetch(`${APP_VERSION_URL}?t=${Date.now()}`, { cache: 'no-store' }),
+      ])
+      if (!response.ok) return
+
+      const published = (await response.json()) as {
+        'versao-app'?: unknown
+        versionCode?: unknown
+      }
+      if (
+        typeof published.versionCode !== 'number' ||
+        !Number.isInteger(published.versionCode) ||
+        typeof published['versao-app'] !== 'string' ||
+        published.versionCode <= installed.versionCode
+      ) {
+        return
+      }
+
+      const dismissedCode = Number(
+        localStorage.getItem('android-update-dismissed-version-code') || 0,
+      )
+      if (published.versionCode > dismissedCode) {
+        setUpdateAvailable({
+          versionName: published['versao-app'],
+          versionCode: published.versionCode,
+        })
+      }
+    } catch {
+      // A versão publicada é uma informação opcional e não bloqueia o início do app.
+    }
+  }, [])
+
+  useEffect(() => {
+    const initialCheck = window.setTimeout(() => void checkAppVersion(), 0)
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') void checkAppVersion()
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    return () => {
+      window.clearTimeout(initialCheck)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
+  }, [checkAppVersion])
+
+  const dismissUpdate = () => {
+    if (updateAvailable) {
+      localStorage.setItem(
+        'android-update-dismissed-version-code',
+        String(updateAvailable.versionCode),
+      )
+    }
+    setUpdateAvailable(null)
+  }
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true)
@@ -481,7 +565,9 @@ export default function Providers({ children }: { children: ReactNode }) {
 
   return (
     <MuiThemeProvider>
-      {bloqueioMensagem ? (
+      {location.pathname === AppRoutePath.DOWNLOAD ? (
+        children
+      ) : bloqueioMensagem ? (
         <Box
           sx={{
             minHeight: '100dvh',
@@ -558,6 +644,26 @@ export default function Providers({ children }: { children: ReactNode }) {
           <Alert severity="error">{authError}</Alert>
         </Box>
       )}
+      <Dialog open={Boolean(updateAvailable)} onClose={dismissUpdate} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ fontWeight: 800 }}>Nova versão disponível</DialogTitle>
+        <DialogContent>
+          <Typography color="text.secondary">
+            A versão {updateAvailable?.versionName} do aplicativo já pode ser baixada.
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2.5 }}>
+          <Button onClick={dismissUpdate}>Agora não</Button>
+          <Button
+            variant="contained"
+            onClick={() => {
+              dismissUpdate()
+              void navigate(AppRoutePath.DOWNLOAD)
+            }}
+          >
+            Ver atualização
+          </Button>
+        </DialogActions>
+      </Dialog>
     </MuiThemeProvider>
   )
 }

@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Subir versão Android'
+  short_description: 'Build local, commit e publique o APK Android'
+  default_prompt: 'Use $subir-versao para preparar e publicar uma versão Android deste projeto.'
