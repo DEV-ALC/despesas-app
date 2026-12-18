@@ -105,6 +105,7 @@ export default function DownloadPage() {
                       variant="contained"
                       size="large"
                       startIcon={<DownloadOutlinedIcon />}
+                      disabled={!APP_DOWNLOAD_URL}
                       sx={{ flexShrink: 0, borderRadius: 2.5, px: 2.5 }}
                     >
                       Baixar APK

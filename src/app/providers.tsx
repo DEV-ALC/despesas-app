@@ -434,7 +434,7 @@ export default function Providers({ children }: { children: ReactNode }) {
   } | null>(null)
 
   const checkAppVersion = useCallback(async () => {
-    if (!Capacitor.isNativePlatform()) return
+    if (!Capacitor.isNativePlatform() || !APP_VERSION_URL) return
 
     try {
       const [installed, response] = await Promise.all([

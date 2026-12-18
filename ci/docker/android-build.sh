@@ -2,6 +2,12 @@
 # Gera o APK de debug: build do Vite, cap sync android, gradlew assembleDebug e cópia para ./output.
 set -euo pipefail
 
+BUILD_TYPE="${1:-debug}"
+if [ "$BUILD_TYPE" != "debug" ] && [ "$BUILD_TYPE" != "release" ]; then
+  echo "Uso: android-build.sh [debug|release]" >&2
+  exit 2
+fi
+
 cd /workspace
 
 echo ">> Instalando dependências"
@@ -28,8 +34,17 @@ if [ ! -f /workspace/output/android-debug.keystore ]; then
 fi
 cp /workspace/output/android-debug.keystore "$HOME/.android/debug.keystore"
 
-echo ">> Gradle signingReport"
 cd android
+
+if [ "$BUILD_TYPE" = "release" ]; then
+  echo ">> Gradle assembleRelease (APK otimizado e assinado)"
+  ./gradlew assembleRelease --no-daemon --console=plain
+  cp app/build/outputs/apk/release/app-release.apk /workspace/output/despesas-app-release.apk
+  echo ">> APK release gerado em ./output/despesas-app-release.apk"
+  exit 0
+fi
+
+echo ">> Gradle signingReport"
 ./gradlew signingReport --no-daemon --console=plain | tee /workspace/output/android-signing-report.txt
 
 awk '/Variant: debug/ { debug = 1; next } /^Variant:/ { debug = 0 } debug && /SHA1:/ { sub(/^.*SHA1:[[:space:]]*/, ""); print; exit }' \
