@@ -8,12 +8,13 @@ import { Link, useLocation, useNavigate } from 'react-router'
 
 import { useThemeMode } from '@/shared/components/providers/theme-mode-context'
 import { MuiThemeProvider } from '@/shared/components/providers/theme-provider'
-import { APP_VERSION_URL } from '@/shared/consts/distribution.const'
+import { APP_VERSION_URL, WEB_APP_URL } from '@/shared/consts/distribution.const'
 import { AppRoutePath } from '@/shared/enums/routes.enum'
 import { androidAppVersion } from '@/shared/services/android-app-version.service'
 import { financialStorage } from '@/shared/services/financial-storage.service'
 import { firebaseAuth } from '@/shared/services/firebase'
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication'
+import { AppLauncher } from '@capacitor/app-launcher'
 import { Capacitor } from '@capacitor/core'
 import AccountBalanceWalletOutlinedIcon from '@mui/icons-material/AccountBalanceWalletOutlined'
 import AndroidOutlinedIcon from '@mui/icons-material/AndroidOutlined'
@@ -71,6 +72,18 @@ function GoogleMark() {
     </Box>
   )
 }
+
+const APP_DOWNLOAD_PAGE_URL = (() => {
+  try {
+    const baseUrl = new URL(WEB_APP_URL)
+    baseUrl.pathname = `${baseUrl.pathname.replace(/\/+$/, '')}/`
+    baseUrl.search = ''
+    baseUrl.hash = ''
+    return new URL(AppRoutePath.DOWNLOAD.slice(1), baseUrl).toString()
+  } catch {
+    return ''
+  }
+})()
 
 function LoginScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
   const { mode, toggleMode } = useThemeMode()
@@ -655,17 +668,22 @@ export default function Providers({ children }: { children: ReactNode }) {
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2.5 }}>
           <Button onClick={dismissUpdate}>Agora não</Button>
-          {!Capacitor.isNativePlatform() && (
-            <Button
-              variant="contained"
-              onClick={() => {
-                dismissUpdate()
+          <Button
+            variant="contained"
+            disabled={Capacitor.isNativePlatform() && !APP_DOWNLOAD_PAGE_URL}
+            onClick={() => {
+              dismissUpdate()
+              if (Capacitor.isNativePlatform()) {
+                void AppLauncher.openUrl({ url: APP_DOWNLOAD_PAGE_URL }).catch((cause) => {
+                  console.error('Não foi possível abrir a página de download', cause)
+                })
+              } else {
                 void navigate(AppRoutePath.DOWNLOAD)
-              }}
-            >
-              Ver atualização
-            </Button>
-          )}
+              }
+            }}
+          >
+            Ver atualização
+          </Button>
         </DialogActions>
       </Dialog>
     </MuiThemeProvider>

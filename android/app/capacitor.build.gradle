@@ -10,9 +10,10 @@ android {
 apply from: "../capacitor-cordova-android-plugins/cordova.variables.gradle"
 dependencies {
     implementation project(':capacitor-firebase-authentication')
+    implementation project(':capacitor-app-launcher')
 
 }
-
+apply from: "../../node_modules/@microsoft/cordova-clarity/src/android/build.gradle"
 
 if (hasProperty('postBuildExtras')) {
   postBuildExtras()
