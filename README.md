@@ -40,9 +40,10 @@ make down
 
 Copie `.env.example` para `.env.local` e preencha as variáveis do Firebase e as URLs públicas do
 seu app. `VITE_WEB_APP_URL` é a página web, `VITE_APP_DOWNLOAD_URL` é o APK anexado à release e
-`VITE_APP_VERSION_URL` é o endereço completo do endpoint `version.json`. `VITE_CLARITY_PROJECT_ID`
-habilita o Clarity no navegador. O SDK mobile do Clarity está desativado no APK. Essas variáveis Vite são incorporadas ao bundle; não
-coloque segredos nelas.
+`VITE_APP_VERSION_URL` é o endereço completo do endpoint `version.json`.
+`VITE_CLARITY_PROJECT_ID` habilita o Clarity web; `VITE_CLARITY_ANDROID_PROJECT_ID` recebe o ID de
+um projeto Mobile separado para habilitar a integração nativa Android. Essas variáveis Vite são
+incorporadas ao bundle; não coloque segredos nelas.
 
 ## Estrutura
 
